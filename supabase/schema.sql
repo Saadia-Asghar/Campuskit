@@ -41,7 +41,7 @@ create table if not exists public.bookings (
   night date not null,
   start_at timestamptz not null,
   end_at timestamptz not null,
-  hours int not null check (hours between 1 and 6),
+  hours int not null check (hours between 1 and 12),
   price int not null default 0,
   deposit int not null default 0,
   status text not null default 'confirmed' check (status in ('confirmed','out','returned','cancelled')),
@@ -78,6 +78,35 @@ create table if not exists public.settings (
   var_cost int not null default 150
 );
 insert into public.settings (id) values (1) on conflict do nothing;
+
+-- Columns added in later versions (safe to re-run)
+alter table public.kits add column if not exists description text;
+alter table public.kits add column if not exists active boolean not null default true;
+alter table public.settings add column if not exists open_hour int not null default 14 check (open_hour between 0 and 23);
+alter table public.settings add column if not exists close_hour int not null default 4 check (close_hour between 0 and 23);
+alter table public.settings add column if not exists max_hours int not null default 6 check (max_hours between 1 and 12);
+
+-- Monitoring: every booking and kit change is recorded here by triggers
+create table if not exists public.events (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  actor uuid default auth.uid(),
+  type text not null,
+  booking_id uuid,
+  ref text,
+  kit_id text,
+  detail jsonb
+);
+create index if not exists events_at_idx on public.events (at desc);
+
+-- Monitoring: errors seen by people using the site
+create table if not exists public.app_errors (
+  id bigint generated always as identity primary key,
+  at timestamptz not null default now(),
+  user_id uuid default auth.uid(),
+  message text not null check (length(message) <= 500),
+  page text check (length(page) <= 100)
+);
 
 -- Who is an admin
 create or replace function public.is_admin() returns boolean
@@ -129,7 +158,64 @@ drop policy if exists "attempts admin read" on public.attempts;
 create policy "attempts admin read" on public.attempts for select using (public.is_admin());
 
 drop policy if exists "settings admin" on public.settings;
-create policy "settings admin" on public.settings for all using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "settings read" on public.settings;
+create policy "settings read" on public.settings for select using (true);
+drop policy if exists "settings admin write" on public.settings;
+create policy "settings admin write" on public.settings for update using (public.is_admin()) with check (public.is_admin());
+
+alter table public.events enable row level security;
+alter table public.app_errors enable row level security;
+drop policy if exists "events admin read" on public.events;
+create policy "events admin read" on public.events for select using (public.is_admin());
+drop policy if exists "errors insert own" on public.app_errors;
+create policy "errors insert own" on public.app_errors for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "errors admin read" on public.app_errors;
+create policy "errors admin read" on public.app_errors for select using (public.is_admin());
+
+create or replace function public.log_booking_event() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into public.events (type, booking_id, ref, kit_id, detail)
+      values ('created', new.id, new.ref, new.kit_id, jsonb_build_object('night', new.night, 'start_at', new.start_at, 'group', new.group_name, 'practice', new.practice));
+  elsif new.status is distinct from old.status then
+    insert into public.events (type, booking_id, ref, kit_id, detail)
+      values (case new.status when 'out' then 'picked_up' when 'returned' then 'returned' when 'cancelled' then 'cancelled' else new.status end,
+              new.id, new.ref, new.kit_id,
+              jsonb_build_object('late', new.late, 'missing', coalesce(array_length(new.missing, 1), 0), 'condition', new.condition, 'by_customer', new.user_id = auth.uid()));
+  end if;
+  return new;
+end $$;
+drop trigger if exists booking_events on public.bookings;
+create trigger booking_events after insert or update on public.bookings for each row execute function public.log_booking_event();
+
+create or replace function public.log_kit_event() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.events (type, kit_id, detail)
+    values (case when tg_op = 'INSERT' then 'kit_added' when new.status <> old.status then 'kit_' || new.status when new.active <> old.active then case when new.active then 'kit_shown' else 'kit_hidden' end else 'kit_edited' end,
+            new.id, jsonb_build_object('name', new.name, 'price', new.price));
+  return new;
+end $$;
+drop trigger if exists kit_events on public.kits;
+create trigger kit_events after insert or update on public.kits for each row execute function public.log_kit_event();
+
+-- Admins promote or demote other accounts (never themselves, so nobody locks the shop)
+create or replace function public.set_admin(p_user uuid, p_flag boolean) returns json
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then return json_build_object('ok', false, 'code', 'not_admin'); end if;
+  if p_user = auth.uid() then return json_build_object('ok', false, 'code', 'self'); end if;
+  update public.profiles set is_admin = p_flag where id = p_user;
+  insert into public.events (type, detail) values (case when p_flag then 'admin_added' else 'admin_removed' end, jsonb_build_object('user', p_user));
+  return json_build_object('ok', found);
+end $$;
+revoke all on function public.set_admin(uuid, boolean) from public, anon;
+grant execute on function public.set_admin(uuid, boolean) to authenticated;
+
+-- Health check used by the monitoring page
+create or replace function public.ping() returns timestamptz language sql stable as $$ select now() $$;
+grant execute on function public.ping() to anon, authenticated;
 
 -- Busy slots for the availability board (no names, no refs)
 create or replace function public.kit_busy(p_from timestamptz, p_to timestamptz)
@@ -149,16 +235,19 @@ create or replace function public.book_kit(
 returns json language plpgsql security definer set search_path = public as $$
 declare
   k public.kits; uid uuid := auth.uid(); v_end timestamptz; ns timestamptz; c_start timestamptz; c_end timestamptz; r text; b public.bookings;
-  alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; i int; code text := null;
+  alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; i int; code text := null; st public.settings; span int;
 begin
+  select * into st from public.settings where id = 1;
+  span := ((coalesce(st.close_hour, 4) - coalesce(st.open_hour, 14) + 24) % 24);
+  if span = 0 then span := 24; end if;
   if uid is null then return json_build_object('ok', false, 'code', 'signin'); end if;
   if not public.is_admin() then p_practice := false; end if;
-  select * into k from public.kits where id = p_kit;
+  select * into k from public.kits where id = p_kit and active;
   if not found then return json_build_object('ok', false, 'code', 'no_kit'); end if;
   v_end := p_start + make_interval(hours => p_hours);
-  ns := (p_night + time '14:00') at time zone 'Asia/Karachi';
+  ns := (p_night + make_time(coalesce(st.open_hour, 14), 0, 0)) at time zone 'Asia/Karachi';
   if p_start < now() - interval '5 minutes' then code := 'past';
-  elsif p_hours is null or p_hours < 1 or p_hours > 6 or p_start < ns or v_end > ns + interval '14 hours' then code := 'hours';
+  elsif p_hours is null or p_hours < 1 or p_hours > coalesce(st.max_hours, 6) or p_start < ns or v_end > ns + make_interval(hours => span) then code := 'hours';
   elsif k.status = 'maintenance' then code := 'maintenance';
   else
     select x.start_at, x.end_at into c_start, c_end from public.bookings x
@@ -211,10 +300,11 @@ do $$ begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     begin alter publication supabase_realtime add table public.bookings; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.kits; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.events; exception when duplicate_object then null; end;
   end if;
 end $$;
 
 -- Starter kit (add more kits, or change the price, in Admin > Inventory)
-insert into public.kits (id, name, contents, price, deposit, sort) values
- ('night-kit-1','Hostel Game Night Kit', array['UNO','Monopoly','Monopoly Deal','Ludo','Jenga'], 750, 0, 1)
+insert into public.kits (id, name, description, contents, price, deposit, sort) values
+ ('night-kit-1','Hostel Game Night Kit', 'One-night rental for your group''s hostel game night. You sort the venue, we bring the games.', array['UNO','Monopoly','Monopoly Deal','Ludo','Jenga'], 750, 0, 1)
 on conflict (id) do nothing;

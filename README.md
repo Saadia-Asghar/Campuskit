@@ -7,7 +7,7 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 ## What it does
 
 **Customers**
-- Create an account (name, group, hostel, WhatsApp number), sign in and sign out
+- Create an account (name, group, hostel, WhatsApp number), sign in, sign out and reset a forgotten password
 - See every kit and its price, and a live availability board for each night (2 pm to 4 am)
 - Book a kit and get a CK booking code to copy into WhatsApp
 - See and cancel their own upcoming bookings
@@ -17,7 +17,11 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 - Orders: mark picked up, check in returns item by item, record condition and deposit kept, cancel
 - Inventory: add and edit kits, prices and deposits; take a kit off the shelf for repair
 - Logs and metrics: confirmation rate, distinct groups, repeat groups, double bookings blocked, on-time and complete returns, revenue, contribution per rental, lead time; anonymised CSV download
-- Test cases: 11 verification tests of the booking and return rules
+- Kits: a fully customisable menu. Add, edit, describe, price, hide or show, duplicate (one more box to rent), reorder, and take kits off the shelf for repair
+- Customers: every account with group, contact, booking count and last booking; give or remove admin access
+- Monitoring: database and real-time status, a live activity feed of every booking, pickup, return, cancellation and kit change, and the errors people hit
+- Settings: booking hours, longest booking and variable cost per rental
+- Test cases: 13 verification tests of the booking and return rules
 
 **Rules** (enforced in the database, not just the page)
 - No double bookings, and 30 minutes between bookings of the same kit. A database constraint stops two people taking the same slot even if they press Book at the same moment.
@@ -29,7 +33,7 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 ### 1. Create the database
 1. Sign up at [supabase.com](https://supabase.com) (free) and create a new project. Pick the Singapore or Mumbai region.
 2. Open **SQL Editor > New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql) and press **Run**.
-3. Optional: run [`supabase/tests.sql`](supabase/tests.sql) the same way. It runs 12 database tests and rolls everything back. Every row should say PASS.
+3. Optional: run [`supabase/tests.sql`](supabase/tests.sql) the same way. It runs 19 database tests and rolls everything back. Every row should say PASS.
 4. Open **Authentication > Sign In / Providers > Email**. For a quick start, turn off **Confirm email** so customers can book straight after signing up. If you leave it on, they get a confirmation email first.
 
 ### 2. Connect the site

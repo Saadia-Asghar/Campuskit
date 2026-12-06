@@ -123,6 +123,10 @@ form.stack-f{display:grid;gap:14px}
 .seg button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
 .msg{border-radius:14px;padding:12px 14px;background:var(--panel2);font-weight:500}
 .msg.bad{background:var(--badbg);color:var(--bad)}
+.linkbtn{background:none;border:0;color:var(--lime);font-weight:600;cursor:pointer;padding:6px 0;min-height:36px}
+.feed{display:grid;gap:8px}.ev{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.ev i{width:10px;height:10px;border-radius:50%;margin-top:7px;background:var(--mute)}.ev.created i{background:var(--lime)}.ev.picked_up i{background:var(--coral)}.ev.returned i{background:var(--mint)}.ev.cancelled i{background:var(--bad)}
+.ev small{color:var(--mute);font-size:13px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--ok);margin-right:6px}.dot.off{background:var(--bad)}
 /* admin */
 .atabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:22px}
 .atabs a{color:var(--mute);text-decoration:none;font-weight:700;padding:8px 16px;border-radius:99px;border:1.5px solid var(--line);min-height:42px;display:flex;align-items:center}
@@ -191,7 +195,7 @@ pre,.scroll{overflow-x:auto}
   <div class="band" style="background:var(--panel)"><div class="wrap">
     <h2>How it works</h2><p class="sub">Three steps, no group chat chaos.</p>
     <div class="steps">
-      <div class="step"><b>1</b><h3>Pick a kit and a time</h3><p class="note" style="font-size:15px;margin:0">The live board shows which kits are free tonight, 2 pm to 4 am.</p></div>
+      <div class="step"><b>1</b><h3>Pick a kit and a time</h3><p class="note" style="font-size:15px;margin:0">The live board shows which kits are free tonight, <span class="rules-copy">2 pm to 4 am</span>.</p></div>
       <div class="step"><b>2</b><h3>Get your booking code</h3><p class="note" style="font-size:15px;margin:0">Confirmed instantly, no payment due now. Show the CK code at campus pickup and pay then.</p></div>
       <div class="step"><b>3</b><h3>Play, then return</h3><p class="note" style="font-size:15px;margin:0">Your group sorts the venue. Bring the kit back complete and on time for the next group.</p></div>
     </div>
@@ -211,9 +215,11 @@ pre,.scroll{overflow-x:auto}
     <div data-up hidden class="grid2"><div><label for="aGroup">Group name</label><input id="aGroup" placeholder="e.g. Wing B game night"></div><div><label for="aHostel">Hostel</label><input id="aHostel" placeholder="e.g. H-7"></div></div>
     <div data-up hidden><label for="aPhone">WhatsApp number</label><input id="aPhone" type="tel" placeholder="03xx xxxxxxx" autocomplete="tel"></div>
     <div><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" required></div>
-    <div><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password" minlength="6" required></div>
+    <div id="pwWrap"><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password" minlength="6" required></div>
+    <div id="pwWrap2" hidden><label for="aPass2">Confirm new password</label><input id="aPass2" type="password" autocomplete="new-password" minlength="6"></div>
     <div class="msg" id="authMsg" hidden></div>
     <button class="btn" type="submit" id="authGo">Sign in</button>
+    <div class="row" style="justify-content:space-between"><button type="button" class="linkbtn" id="forgot">Forgot password?</button><button type="button" class="linkbtn" id="backIn" hidden>Back to sign in</button></div>
     <p class="note" id="demoHint" hidden style="margin:0">Demo: any email and password works. Use admin@campuskit.demo to open the admin dashboard.</p>
   </form>
 </div></section>
@@ -221,7 +227,7 @@ pre,.scroll{overflow-x:auto}
 <!-- BOOK -->
 <section id="v-book" class="band" hidden><div class="wrap">
   <div class="boardhead">
-    <div><h2>Free kits for <span id="bdate"></span></h2><p class="sub" style="margin:0">Kits run 2 pm to 4 am. Tap an empty spot on a lane to pick that time.</p></div>
+    <div><h2>Free kits for <span id="bdate"></span></h2><p class="sub" style="margin:0"><span id="hoursNote">Kits run 2 pm to 4 am.</span> Tap an empty spot on a lane to pick that time.</p></div>
     <div class="row"><button class="btn alt sm" id="prev">◀ Prev</button><button class="btn alt sm" id="today">Tonight</button><button class="btn alt sm" id="next">Next ▶</button></div>
   </div>
   <div class="board"><div class="ticks" id="ticks"></div><div id="lanes"></div>
@@ -232,7 +238,7 @@ pre,.scroll{overflow-x:auto}
       <h2>Book a kit</h2>
       <div><label for="fk">Kit</label><select id="fk"></select></div>
       <div class="grid2"><div><label for="fd">Night of</label><input type="date" id="fd"></div><div><label for="ft">Start time</label><input type="time" id="ft" value="19:00" step="1800"></div></div>
-      <div class="grid2"><div><label for="fh">Hours</label><select id="fh"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div><div><label for="fo">Hostel</label><input id="fo" placeholder="e.g. H-7"></div></div>
+      <div class="grid2"><div><label for="fh">Hours</label><select id="fh"></select></div><div><label for="fo">Hostel</label><input id="fo" placeholder="e.g. H-7"></div></div>
       <div class="grid2"><div><label for="fg">Group name</label><input id="fg" placeholder="e.g. Wing B game night"></div><div><label for="fp">WhatsApp number</label><input id="fp" type="tel" placeholder="03xx xxxxxxx"></div></div>
       <div><label for="fn">What do you want to play? (optional)</label><input id="fn" placeholder="e.g. UNO and Monopoly Deal" maxlength="200"></div>
       <label class="row" id="practiceRow" hidden><input type="checkbox" id="fx"> Practice booking (admin only, kept out of the logs)</label>
@@ -260,7 +266,7 @@ pre,.scroll{overflow-x:auto}
 <!-- ADMIN -->
 <section id="v-admin" class="band" hidden><div class="wrap">
   <div class="boardhead"><div><h2>Admin dashboard</h2><p class="sub" style="margin:0" id="refreshed"></p></div><button class="btn alt sm" id="refresh">Refresh</button></div>
-  <nav class="atabs" id="atabs"><a href="#admin">Overview</a><a href="#orders">Orders</a><a href="#inventory">Inventory</a><a href="#logs">Logs and metrics</a><a href="#tests">Test cases</a></nav>
+  <nav class="atabs" id="atabs"><a href="#admin">Overview</a><a href="#orders">Orders</a><a href="#inventory">Kits</a><a href="#customers">Customers</a><a href="#monitor">Monitoring</a><a href="#logs">Logs and metrics</a><a href="#settings">Settings</a><a href="#tests">Test cases</a></nav>
   <div id="a-admin">
     <div class="tiles" id="otiles"></div>
     <h3>Today's handovers</h3><div id="today-list"></div>
@@ -275,22 +281,44 @@ pre,.scroll{overflow-x:auto}
     <form class="panel stack-f" id="kf" style="margin-top:28px;max-width:640px" novalidate>
       <h3 id="kft">Add a kit</h3>
       <div><label for="kn">Kit name</label><input id="kn"></div>
+      <div><label for="kdesc">Description shown to customers</label><textarea id="kdesc" rows="2" maxlength="300"></textarea></div>
       <div><label for="kc">Contents, one item per line</label><textarea id="kc" rows="4"></textarea></div>
       <div class="grid2"><div><label for="kp">Price per night (PKR)</label><input id="kp" type="number" min="0" step="50" value="750"></div><div><label for="kd">Deposit (PKR, 0 for none)</label><input id="kd" type="number" min="0" step="50" value="0"></div></div>
+      <label class="row"><input type="checkbox" id="kact" checked> Show this kit to customers</label>
       <div class="row"><button class="btn" type="submit" id="ks">Add kit</button><button class="btn alt" type="button" id="kx" hidden>Cancel edit</button></div>
+    </form>
+  </div>
+  <div id="a-customers" hidden>
+    <div class="row" style="margin-bottom:16px;align-items:flex-end"><div style="flex:1;min-width:200px"><label for="cq">Search customers</label><input id="cq" placeholder="Name, email, group, hostel or phone"></div></div>
+    <div id="clist"></div>
+  </div>
+  <div id="a-monitor" hidden>
+    <div class="tiles" id="mtiles"></div>
+    <div class="grid2" style="align-items:start;gap:28px">
+      <div><h3>Live activity</h3><p class="note" style="margin-top:0">Every booking, pickup, return, cancellation and kit change, newest first.</p><div id="feed"></div></div>
+      <div><h3>Errors people hit</h3><p class="note" style="margin-top:0">Problems the site ran into while someone was using it.</p><div id="errs"></div></div>
+    </div>
+  </div>
+  <div id="a-settings" hidden>
+    <form class="card stack-f" id="sf" style="max-width:640px" novalidate>
+      <h3>Booking rules</h3>
+      <div class="grid2"><div><label for="sOpen">Kits available from</label><select id="sOpen"></select></div><div><label for="sClose">Kits back by</label><select id="sClose"></select></div></div>
+      <div class="grid2"><div><label for="sMax">Longest booking (hours)</label><input id="sMax" type="number" min="1" max="12"></div><div><label for="sVc">Variable cost per rental (PKR)</label><input id="sVc" type="number" min="0" step="10"></div></div>
+      <p class="note" style="margin:0">Each kit always needs 30 minutes between bookings. Changes apply to new bookings straight away.</p>
+      <div><button class="btn" type="submit">Save settings</button></div>
     </form>
   </div>
   <div id="a-logs" hidden>
     <div class="boardhead"><p class="sub" style="margin:0">Anonymised: each customer account appears only as a code such as G-4KQ2. Practice bookings are left out.</p><div class="row"><button class="btn" id="ldl">Download CSV</button><button class="btn alt" id="lcopy">Copy CSV</button></div></div>
     <div class="tiles" id="ltiles"></div>
-    <div class="row" style="margin-bottom:20px;align-items:flex-end"><div style="width:240px"><label for="vc">Variable cost per rental (PKR)</label><input id="vc" type="number" min="0" step="10"></div><p class="note" style="margin:0 0 12px">Cleaning, wear and replacement parts per rental. Used for contribution.</p></div>
+    <p class="note" style="margin:-10px 0 20px">Contribution uses the variable cost per rental from Settings.</p>
     <h3>Booking log</h3>
     <div class="scroll"><table class="stack" id="ltab"><thead><tr><th>Code</th><th>Group</th><th>Hostel</th><th>Kit</th><th>When</th><th class="n">Lead time</th><th>Status</th><th>Return</th><th class="n">Price</th></tr></thead><tbody></tbody></table></div>
     <h3 style="margin-top:28px">Rejected requests</h3>
     <div class="scroll"><table class="stack" id="atab"><thead><tr><th>When</th><th>Group</th><th>Kit</th><th>Requested</th><th>Reason</th></tr></thead><tbody></tbody></table></div>
   </div>
   <div id="a-tests" hidden>
-    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">These run the site's booking and return rules on a separate test copy, so real orders are never touched. The database has its own 12 tests in supabase/tests.sql.</p><div class="row"><button class="btn" id="trun">Run all tests</button><button class="btn alt" id="tcopy">Copy results</button></div></div>
+    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">These run the site's booking and return rules on a separate test copy, so real orders are never touched. The database has its own 19 tests in supabase/tests.sql.</p><div class="row"><button class="btn" id="trun">Run all tests</button><button class="btn alt" id="tcopy">Copy results</button></div></div>
     <div id="tsum" class="row" style="margin:8px 0 16px;font-size:18px;font-weight:600"></div>
     <div class="scroll"><table class="stack" id="ttab"><thead><tr><th>ID</th><th>Scenario</th><th>Input</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody></tbody></table></div>
   </div>

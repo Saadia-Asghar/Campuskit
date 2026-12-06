@@ -1,6 +1,6 @@
 -- Database verification tests. Run in the Supabase SQL Editor AFTER schema.sql.
 -- Everything happens inside a transaction that is rolled back, so no data is left behind.
--- Each test prints PASS or FAIL.
+-- Each of the 19 tests prints PASS or FAIL.
 begin;
 create temp table results (id text, scenario text, result text, detail text);
 grant all on results to authenticated;
@@ -13,6 +13,7 @@ update public.profiles set is_admin = true where id = '00000000-0000-0000-0000-0
 insert into public.kits (id, name, contents, price, deposit, status) values
  ('test-k1','Test Kit 1','{a,b}',500,1000,'available'),
  ('test-k2','Test Kit 2','{a,b}',500,1000,'maintenance');
+insert into public.kits (id, name, contents, price, deposit, status, active) values ('test-k3','Hidden Kit','{a}',500,0,'available',false);
 
 create or replace function pg_temp.as_user(u text) returns void language sql as
 $$ select set_config('request.uid', u, true), set_config('request.jwt.claim.sub', u, true),
@@ -74,6 +75,35 @@ begin
       values ('CK-RACE', 'test-k1', 'race', b.night, b.start_at + interval '30 minutes', b.end_at, 2);
   exception when exclusion_violation then ok := true; end;
   perform pg_temp.t('DB-12','Database constraint blocks simultaneous double booking', ok, '');
+end $$;
+
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$
+declare r json; n date := (now() at time zone 'Asia/Karachi')::date + 3; c int;
+begin
+  r := public.book_kit('test-k3', n, (n + time '19:00') at time zone 'Asia/Karachi', 2, 'Test group A');
+  perform pg_temp.t('DB-13','Hidden kit cannot be booked', r->>'code' = 'no_kit', r::text);
+  select count(*) into c from public.events;
+  perform pg_temp.t('DB-14','Customers cannot read the activity log', c = 0, c || ' visible');
+  r := public.set_admin('00000000-0000-0000-0000-0000000000a2', true);
+  perform pg_temp.t('DB-15','Customers cannot make anyone admin', r->>'code' = 'not_admin', r::text);
+end $$;
+reset role;
+update public.settings set max_hours = 3 where id = 1;
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ad');
+do $$
+declare r json; n date := (now() at time zone 'Asia/Karachi')::date + 4; c int;
+begin
+  r := public.book_kit('test-k1', n, (n + time '15:00') at time zone 'Asia/Karachi', 4, 'Admin test');
+  perform pg_temp.t('DB-16','Longest booking setting is enforced (max 3 h)', r->>'code' = 'hours', r::text);
+  select count(*) into c from public.events where ref is not null and type = 'created';
+  perform pg_temp.t('DB-17','Every new booking is recorded in the activity log', c >= 2, c || ' created events');
+  r := public.set_admin('00000000-0000-0000-0000-0000000000ad', false);
+  perform pg_temp.t('DB-18','Admins cannot remove their own admin access', r->>'code' = 'self', r::text);
+  r := public.set_admin('00000000-0000-0000-0000-0000000000a2', true);
+  perform pg_temp.t('DB-19','Admins can promote another account', (r->>'ok')::boolean, r::text);
 end $$;
 
 reset role;
