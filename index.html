@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CampusKit · Game-night kits at GIKI</title>
+<meta name="description" content="Book board-game and game-night kits for your GIKI hostel group. Game nights. Society stalls. Sorted.">
+<meta name="theme-color" content="#14112b">
+<link rel="icon" href="assets/profile.png">
+<meta property="og:title" content="CampusKit"><meta property="og:description" content="Game nights. Society stalls. Sorted."><meta property="og:image" content="assets/primary-logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: the CampusKit brand: loud, friendly, quick; a working shop counter underneath
+   IDEA: the kit box with its lid popping open, as on the logo
+   PICTURE: the logo mark large in the hero; the availability board as the booking page's centrepiece
+   COLOUR and TYPE: brand navy #14112b ground, acid lime #e8ff3a, coral #ff5a4e, mint #5af2c8; Archivo 900 + Instrument Sans
+   LAYOUT: top bar, full-width bands, content to 1180px; admin is a tabbed dashboard */
+:root{color-scheme:dark;--bg:#14112b;--panel:#1d1940;--panel2:#262153;--line:#373170;--ink:#ffffff;--mute:#b5b0d4;
+--lime:#e8ff3a;--lime2:#c9dd1f;--coral:#ff5a4e;--mint:#5af2c8;--ok:#5af2c8;--okbg:#123b36;--bad:#ff8a80;--badbg:#45161b}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--lime)}
+.wrap{max-width:1180px;margin:0 auto}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+[hidden]{display:none!important}
+/* top bar */
+.top{position:sticky;top:0;z-index:5;background:rgba(20,17,43,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding:10px max(5vw,16px)}
+.top .wrap{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink);margin-right:auto}
+.brand svg{width:40px;height:40px;flex:none}
+.wm{font:900 26px/1 Archivo,sans-serif;letter-spacing:-.04em}.wm b{color:var(--lime);font-weight:900}
+.links{display:flex;flex-wrap:wrap;gap:4px}
+.links a{color:var(--mute);text-decoration:none;font-weight:600;padding:8px 12px;border-radius:99px;min-height:40px;display:flex;align-items:center}
+.links a[aria-current]{color:var(--bg);background:var(--lime)}
+.who{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.demo{background:var(--coral);color:var(--bg);text-align:center;font-weight:600;font-size:14px;padding:6px 16px}
+/* type */
+h1{font:900 clamp(44px,8vw,96px)/.92 Archivo,sans-serif;letter-spacing:-.045em;margin:0}
+h1 b{color:var(--lime)}
+h2{font:800 clamp(26px,3.4vw,38px)/1.05 Archivo,sans-serif;letter-spacing:-.03em;margin:0 0 8px;text-wrap:balance}
+h3{font:800 19px/1.2 Archivo,sans-serif;margin:0 0 8px;letter-spacing:-.01em}
+.lead{font-size:clamp(18px,2vw,22px);color:var(--mute);margin:14px 0 0}
+.sub{color:var(--mute);margin:0 0 18px}
+.note{font-size:13px;color:var(--mute)}
+/* controls */
+label{display:block;font-size:14px;font-weight:600;margin:0 0 5px}
+input,select,textarea,button{font:inherit;font-size:16px}
+input,select,textarea{width:100%;padding:10px 12px;min-height:46px;border:1.5px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink)}
+input::placeholder{color:#7d77a8}
+input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:var(--lime);flex:none}
+:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+.btn{min-height:46px;padding:10px 20px;border-radius:99px;border:0;background:var(--lime);color:var(--bg);font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.coral{background:var(--coral)}
+.btn.alt{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.sm{min-height:36px;padding:5px 14px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label.row{flex-wrap:nowrap;font-weight:500}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px}
+.empty{color:var(--mute);border:1.5px dashed var(--line);border-radius:20px;padding:24px;text-align:center;display:grid;justify-items:center;gap:10px}
+.empty svg{width:90px;height:auto}
+/* hero */
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center;padding-top:clamp(32px,6vw,80px);padding-bottom:clamp(32px,6vw,80px)}
+.hero .mark{width:100%;max-width:420px;justify-self:center}
+.hero .mark svg{width:100%;height:auto;overflow:visible}
+@media(prefers-reduced-motion:no-preference){.lid{transform-origin:62px 70px;animation:lid 3.2s ease-in-out infinite}@keyframes lid{0%,60%,100%{transform:rotate(0)}75%{transform:rotate(-9deg) translateY(-6px)}}
+ .pop{animation:pop .35s ease-out}@keyframes pop{from{transform:translateY(8px);opacity:0}}}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.chip{border:1.5px solid var(--line);color:var(--mute);border-radius:99px;padding:6px 14px;font-weight:600;font-size:14px}
+.chip.c{background:var(--coral);border-color:var(--coral);color:var(--bg)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;counter-reset:s}
+.step{background:var(--panel);border-radius:20px;padding:22px;border:1px solid var(--line)}
+.step b{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--lime);color:var(--bg);font:900 20px Archivo,sans-serif;margin-bottom:12px}
+.step:nth-child(2) b{background:var(--coral)}.step:nth-child(3) b{background:var(--mint)}
+.kits{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:16px}
+.kit{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.kit ul{margin:0;padding-left:18px;color:var(--mute);font-size:15px}
+.price{font:800 26px/1 Archivo,sans-serif;white-space:nowrap}.price small{font:500 14px "Instrument Sans";color:var(--mute)}
+.tag{display:inline-block;font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;font-weight:600;color:var(--mute)}
+.tag.confirmed{background:var(--lime);color:var(--bg);border-color:var(--lime)}
+.tag.out{background:var(--coral);color:var(--bg);border-color:var(--coral)}
+.tag.available,.tag.pass,.tag.returned{color:var(--ok);border-color:var(--ok)}
+.tag.maintenance,.tag.fail{color:var(--bad);border-color:var(--bad)}
+footer{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+/* board */
+.boardhead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}
+.board{background:var(--panel);border-radius:20px;padding:16px;border:1px solid var(--line)}
+.lane{display:grid;grid-template-columns:170px minmax(0,1fr);gap:12px;align-items:center;margin-top:10px}
+.lname{font-weight:600;font-size:15px;line-height:1.2}.lname small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.track{position:relative;height:52px;background:var(--bg);border-radius:12px;border:1px solid var(--line);cursor:copy;overflow:hidden}
+.track.maint{background:repeating-linear-gradient(-45deg,var(--panel2) 0 10px,var(--bg) 10px 20px);cursor:not-allowed}
+.track .mt{position:absolute;inset:0;display:grid;place-items:center;font-size:13px;color:var(--mute);pointer-events:none}
+.blk{position:absolute;top:6px;bottom:6px;border-radius:8px;background:var(--lime);color:var(--bg);font-size:12px;font-weight:600;line-height:1.2;padding:4px 7px;overflow:hidden;white-space:nowrap}
+.blk.out{background:var(--coral)}.blk.mine{outline:2px solid var(--mint);outline-offset:1px}
+.ghost{position:absolute;top:3px;bottom:3px;border-radius:9px;border:2.5px dashed var(--mint);background:rgba(90,242,200,.15);pointer-events:none}
+.ghost.no{border-color:var(--bad);background:rgba(255,90,78,.18)}
+.ticks{position:relative;height:20px;margin-left:182px;font-size:12px;color:var(--mute)}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}.ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}
+.nowl{position:absolute;top:0;bottom:0;width:2px;background:var(--mint);pointer-events:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:12px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.bookgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);margin-top:32px;align-items:start}
+form.stack-f{display:grid;gap:14px}
+.check{border-radius:14px;padding:12px 14px;font-weight:600;border:1.5px solid var(--line);background:var(--panel)}
+.check.ok{background:var(--okbg);border-color:var(--ok);color:var(--ok)}
+.check.no{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+.ticket{border-radius:22px;overflow:hidden;background:var(--panel);border:1px solid var(--line)}
+.ticket .tt{background:var(--lime);color:var(--bg);padding:18px 20px;display:flex;gap:14px;align-items:center}
+.ticket .tt svg{width:64px;flex:none}
+.ticket .ref{font:900 40px/1 Archivo,sans-serif;letter-spacing:-.02em}
+.ticket dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0;padding:18px 20px}
+.ticket dt{color:var(--mute);font-size:14px}.ticket dd{margin:0;font-weight:600}
+.rej{border-radius:22px;padding:18px 20px;background:var(--badbg);border:1.5px solid var(--bad);color:var(--bad)}
+.rej b{font:800 22px/1.1 Archivo,sans-serif;display:block;margin-bottom:6px}
+/* auth */
+.auth{max-width:480px;margin:0 auto}
+.seg{display:flex;background:var(--panel);border-radius:99px;padding:4px;border:1px solid var(--line);margin-bottom:18px}
+.seg button{flex:1;min-height:42px;border:0;border-radius:99px;background:transparent;color:var(--mute);font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
+.msg{border-radius:14px;padding:12px 14px;background:var(--panel2);font-weight:500}
+.msg.bad{background:var(--badbg);color:var(--bad)}
+/* admin */
+.atabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:22px}
+.atabs a{color:var(--mute);text-decoration:none;font-weight:700;padding:8px 16px;border-radius:99px;border:1.5px solid var(--line);min-height:42px;display:flex;align-items:center}
+.atabs a[aria-current]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px;margin-bottom:26px}
+.tile{background:var(--panel);border-radius:18px;padding:16px;border:1px solid var(--line)}
+.tile b{display:block;font:900 clamp(26px,3vw,34px)/1.05 Archivo,sans-serif;white-space:nowrap;letter-spacing:-.02em}
+.tile span{font-size:13px;color:var(--mute)}
+.tile.k{background:var(--lime);color:var(--bg);border-color:var(--lime)}.tile.k span{color:#3c3a12}
+.tile.c{background:var(--coral);color:var(--bg);border-color:var(--coral)}.tile.c span{color:#4a1611}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:8px;border-bottom:1.5px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap}
+.panel{border:1.5px solid var(--lime);border-radius:20px;padding:20px;margin-bottom:22px;background:var(--panel)}
+.items label{display:flex;gap:10px;align-items:center;font-weight:400;min-height:36px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;max-width:min(92vw,520px);z-index:9;font-weight:600}
+pre,.scroll{overflow-x:auto}
+@media(max-width:820px){.hero,.bookgrid{grid-template-columns:minmax(0,1fr)}.hero .mark{max-width:260px;order:-1}}
+@media(max-width:600px){.lane{grid-template-columns:minmax(0,1fr);gap:4px}.ticks{margin-left:0}.ticks span:nth-child(even){display:none}.wm{font-size:22px}.links a{padding:6px 10px;font-size:15px}
+ table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <symbol id="mark" viewBox="0 0 120 120">
+  <g class="lid"><rect x="20" y="38" width="76" height="15" rx="7.5" fill="#ff5a4e" transform="rotate(-15 58 45)"/><rect x="47" y="30" width="16" height="7" rx="3" fill="#ff5a4e" transform="rotate(-15 55 33)"/><circle cx="64" cy="27" r="3" fill="#fff"/></g>
+  <path d="M27 26l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z" fill="#ff5a4e"/>
+  <path d="M96 41l6 1.5-4.5 1.8-1.2 4.8z" fill="#e8ff3a"/>
+  <rect x="33" y="60" width="54" height="46" rx="11" fill="#e8ff3a"/><rect x="33" y="60" width="54" height="8" rx="4" fill="#c9dd1f"/>
+  <circle cx="47" cy="75" r="5.2" fill="#14112b"/><circle cx="60" cy="86" r="5.2" fill="#14112b"/><circle cx="73" cy="97" r="5.2" fill="#14112b"/>
+ </symbol>
+ <symbol id="kitto" viewBox="0 0 120 120">
+  <rect x="18" y="30" width="76" height="15" rx="7.5" fill="#ff5a4e" transform="rotate(-12 56 37)"/>
+  <path d="M100 30l2.2 5.5 5.5 2.2-5.5 2.2-2.2 5.5-2.2-5.5-5.5-2.2 5.5-2.2z" fill="#5af2c8"/>
+  <rect x="26" y="52" width="68" height="56" rx="13" fill="#e8ff3a"/><rect x="26" y="52" width="68" height="9" rx="4.5" fill="#c9dd1f"/>
+  <circle cx="47" cy="77" r="9" fill="#fff"/><circle cx="73" cy="77" r="9" fill="#fff"/><circle cx="49" cy="79" r="4.5" fill="#14112b"/><circle cx="75" cy="79" r="4.5" fill="#14112b"/>
+  <path d="M52 93q8 7 16 0" fill="none" stroke="#14112b" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="35" cy="98" r="3.6" fill="#14112b"/><circle cx="85" cy="98" r="3.6" fill="#14112b"/>
+ </symbol>
+</defs></svg>
+
+<div class="demo" id="demo" hidden>Demo mode: everything is saved in this browser only. Add your Supabase keys in config.js to take real orders.</div>
+<div class="top"><div class="wrap">
+  <a class="brand" href="#home" aria-label="CampusKit home"><svg viewBox="0 0 120 120"><use href="#mark"/></svg><span class="wm">campus<b>kit</b></span></a>
+  <nav class="links" id="links">
+    <a href="#home">Kits</a><a href="#book">Book</a><a href="#my" data-auth>My bookings</a><a href="#admin" data-admin>Admin</a>
+  </nav>
+  <div class="who"><span id="whoami"></span><a class="btn sm" href="#signin" id="signinBtn">Sign in</a><button class="btn alt sm" id="signout" hidden>Sign out</button></div>
+</div></div>
+
+<main id="main">
+<!-- HOME -->
+<section id="v-home">
+  <div class="band"><div class="wrap hero">
+    <div>
+      <h1>campus<b>kit</b></h1>
+      <p class="lead">Game nights. Society stalls. Sorted. Book a ready-packed game kit for your hostel group, pick it up, play, bring it back.</p>
+      <div class="row" style="margin-top:24px"><a class="btn" href="#book">Book a kit</a><a class="btn alt" href="#kitlist">See the kits</a></div>
+      <div class="chips"><span class="chip c">@campuskit.giki</span><span class="chip">Made at GIKI, Topi</span></div>
+    </div>
+    <div class="mark"><svg viewBox="0 0 120 120" role="img" aria-label="CampusKit logo: a game box with its lid popping open"><use href="#mark"/></svg></div>
+  </div></div>
+  <div class="band" style="background:var(--panel)"><div class="wrap">
+    <h2>How it works</h2><p class="sub">Three steps, no group chat chaos.</p>
+    <div class="steps">
+      <div class="step"><b>1</b><h3>Pick a kit and a time</h3><p class="note" style="font-size:15px;margin:0">The live board shows which kits are free tonight, 2 pm to 4 am.</p></div>
+      <div class="step"><b>2</b><h3>Get your booking code</h3><p class="note" style="font-size:15px;margin:0">Confirmed instantly. Show the CK code at pickup and pay the rental plus a refundable deposit.</p></div>
+      <div class="step"><b>3</b><h3>Play, then return</h3><p class="note" style="font-size:15px;margin:0">Bring the kit back complete and on time and your full deposit comes back.</p></div>
+    </div>
+  </div></div>
+  <div class="band" id="kitlist"><div class="wrap">
+    <h2>The kits</h2><p class="sub">Every kit is checked item by item after each return.</p>
+    <div class="kits" id="kitcards"></div>
+  </div></div>
+</section>
+
+<!-- SIGN IN -->
+<section id="v-signin" class="band" hidden><div class="wrap auth">
+  <h2 id="authTitle">Sign in</h2><p class="sub">One account per hostel group is enough.</p>
+  <div class="seg" role="group" aria-label="Sign in or create account"><button type="button" id="segIn" aria-pressed="true">Sign in</button><button type="button" id="segUp" aria-pressed="false">Create account</button></div>
+  <form class="stack-f" id="authForm" novalidate>
+    <div data-up hidden><label for="aName">Your name</label><input id="aName" autocomplete="name"></div>
+    <div data-up hidden class="grid2"><div><label for="aGroup">Group name</label><input id="aGroup" placeholder="e.g. Wing B game night"></div><div><label for="aHostel">Hostel</label><input id="aHostel" placeholder="e.g. H-7"></div></div>
+    <div data-up hidden><label for="aPhone">WhatsApp number</label><input id="aPhone" type="tel" placeholder="03xx xxxxxxx" autocomplete="tel"></div>
+    <div><label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" required></div>
+    <div><label for="aPass">Password</label><input id="aPass" type="password" autocomplete="current-password" minlength="6" required></div>
+    <div class="msg" id="authMsg" hidden></div>
+    <button class="btn" type="submit" id="authGo">Sign in</button>
+    <p class="note" id="demoHint" hidden style="margin:0">Demo: any email and password works. Use admin@campuskit.demo to open the admin dashboard.</p>
+  </form>
+</div></section>
+
+<!-- BOOK -->
+<section id="v-book" class="band" hidden><div class="wrap">
+  <div class="boardhead">
+    <div><h2>Free kits for <span id="bdate"></span></h2><p class="sub" style="margin:0">Kits run 2 pm to 4 am. Tap an empty spot on a lane to pick that time.</p></div>
+    <div class="row"><button class="btn alt sm" id="prev">◀ Prev</button><button class="btn alt sm" id="today">Tonight</button><button class="btn alt sm" id="next">Next ▶</button></div>
+  </div>
+  <div class="board"><div class="ticks" id="ticks"></div><div id="lanes"></div>
+    <div class="legend"><span><i style="background:var(--lime)"></i>Booked</span><span><i style="background:var(--coral)"></i>Out with a group</span><span><i style="border:2px dashed var(--mint)"></i>Your pick</span><span><i style="background:var(--mint)"></i>Now</span></div>
+  </div>
+  <div class="bookgrid">
+    <form class="stack-f" id="bf" novalidate>
+      <h2>Book a kit</h2>
+      <div><label for="fk">Kit</label><select id="fk"></select></div>
+      <div class="grid2"><div><label for="fd">Night of</label><input type="date" id="fd"></div><div><label for="ft">Start time</label><input type="time" id="ft" value="19:00" step="1800"></div></div>
+      <div class="grid2"><div><label for="fh">Hours</label><select id="fh"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div><div><label for="fo">Hostel</label><input id="fo" placeholder="e.g. H-7"></div></div>
+      <div class="grid2"><div><label for="fg">Group name</label><input id="fg" placeholder="e.g. Wing B game night"></div><div><label for="fp">WhatsApp number</label><input id="fp" type="tel" placeholder="03xx xxxxxxx"></div></div>
+      <label class="row" id="practiceRow" hidden><input type="checkbox" id="fx"> Practice booking (admin only, kept out of the logs)</label>
+      <div class="check" id="live" aria-live="polite">Choose a kit and a time.</div>
+      <button class="btn" type="submit" id="confirm">Confirm booking</button>
+      <p class="note" style="margin:0">After-midnight start times count as part of that night. Each kit needs 30 minutes between bookings for checking.</p>
+    </form>
+    <div id="result" aria-live="polite"><div class="empty"><svg viewBox="0 0 120 120" aria-hidden="true"><use href="#kitto"/></svg>Your booking code appears here.</div></div>
+  </div>
+</div></section>
+
+<!-- MY BOOKINGS -->
+<section id="v-my" class="band" hidden><div class="wrap">
+  <h2>My bookings</h2><p class="sub">Show the CK code when you pick up your kit.</p>
+  <div id="mylist"></div>
+  <form class="card stack-f" id="pf" style="margin-top:32px;max-width:640px" novalidate>
+    <h3>My group details</h3>
+    <div><label for="pName">Your name</label><input id="pName"></div>
+    <div class="grid2"><div><label for="pGroup">Group name</label><input id="pGroup"></div><div><label for="pHostel">Hostel</label><input id="pHostel"></div></div>
+    <div><label for="pPhone">WhatsApp number</label><input id="pPhone" type="tel"></div>
+    <div><button class="btn sm" type="submit">Save details</button></div>
+  </form>
+</div></section>
+
+<!-- ADMIN -->
+<section id="v-admin" class="band" hidden><div class="wrap">
+  <div class="boardhead"><div><h2>Admin dashboard</h2><p class="sub" style="margin:0" id="refreshed"></p></div><button class="btn alt sm" id="refresh">Refresh</button></div>
+  <nav class="atabs" id="atabs"><a href="#admin">Overview</a><a href="#orders">Orders</a><a href="#inventory">Inventory</a><a href="#logs">Logs and metrics</a><a href="#tests">Test cases</a></nav>
+  <div id="a-admin">
+    <div class="tiles" id="otiles"></div>
+    <h3>Today's handovers</h3><div id="today-list"></div>
+    <h3 style="margin-top:28px">Latest orders</h3><div id="recent"></div>
+  </div>
+  <div id="a-orders" hidden>
+    <div class="row" style="margin-bottom:16px;align-items:flex-end"><div style="width:220px"><label for="ofil">Show</label><select id="ofil"><option value="confirmed">Upcoming</option><option value="out">Picked up</option><option value="returned">Returned</option><option value="cancelled">Cancelled</option><option value="all">All</option></select></div><div style="flex:1;min-width:200px"><label for="oq">Search</label><input id="oq" placeholder="Code, group, hostel or phone"></div></div>
+    <div id="rp"></div><div id="olist"></div>
+  </div>
+  <div id="a-inventory" hidden>
+    <div class="kits" id="ikits"></div>
+    <form class="panel stack-f" id="kf" style="margin-top:28px;max-width:640px" novalidate>
+      <h3 id="kft">Add a kit</h3>
+      <div><label for="kn">Kit name</label><input id="kn"></div>
+      <div><label for="kc">Contents, one item per line</label><textarea id="kc" rows="4"></textarea></div>
+      <div class="grid2"><div><label for="kp">Price per booking (PKR)</label><input id="kp" type="number" min="0" step="50" value="500"></div><div><label for="kd">Deposit (PKR)</label><input id="kd" type="number" min="0" step="50" value="1000"></div></div>
+      <div class="row"><button class="btn" type="submit" id="ks">Add kit</button><button class="btn alt" type="button" id="kx" hidden>Cancel edit</button></div>
+    </form>
+  </div>
+  <div id="a-logs" hidden>
+    <div class="boardhead"><p class="sub" style="margin:0">Anonymised: each customer account appears only as a code such as G-4KQ2. Practice bookings are left out.</p><div class="row"><button class="btn" id="ldl">Download CSV</button><button class="btn alt" id="lcopy">Copy CSV</button></div></div>
+    <div class="tiles" id="ltiles"></div>
+    <div class="row" style="margin-bottom:20px;align-items:flex-end"><div style="width:240px"><label for="vc">Variable cost per rental (PKR)</label><input id="vc" type="number" min="0" step="10"></div><p class="note" style="margin:0 0 12px">Cleaning, wear and replacement parts per rental. Used for contribution.</p></div>
+    <h3>Booking log</h3>
+    <div class="scroll"><table class="stack" id="ltab"><thead><tr><th>Code</th><th>Group</th><th>Hostel</th><th>Kit</th><th>When</th><th class="n">Lead time</th><th>Status</th><th>Return</th><th class="n">Price</th></tr></thead><tbody></tbody></table></div>
+    <h3 style="margin-top:28px">Rejected requests</h3>
+    <div class="scroll"><table class="stack" id="atab"><thead><tr><th>When</th><th>Group</th><th>Kit</th><th>Requested</th><th>Reason</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div id="a-tests" hidden>
+    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">These run the site's booking and return rules on a separate test copy, so real orders are never touched. The database has its own 12 tests in supabase/tests.sql.</p><div class="row"><button class="btn" id="trun">Run all tests</button><button class="btn alt" id="tcopy">Copy results</button></div></div>
+    <div id="tsum" class="row" style="margin:8px 0 16px;font-size:18px;font-weight:600"></div>
+    <div class="scroll"><table class="stack" id="ttab"><thead><tr><th>ID</th><th>Scenario</th><th>Input</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</div></section>
+
+<section id="v-denied" class="band" hidden><div class="wrap"><div class="empty"><svg viewBox="0 0 120 120" aria-hidden="true"><use href="#kitto"/></svg><span id="deniedMsg">Sign in to see this page.</span><a class="btn" href="#signin">Sign in</a></div></div></section>
+</main>
+
+<footer class="band" style="padding-block:24px"><div class="wrap"><span class="wm" style="font-size:20px">campus<b>kit</b></span><span>Game nights. Society stalls. Sorted. · @campuskit.giki · Made at GIKI, Topi</span></div></footer>
+<div class="toast" id="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

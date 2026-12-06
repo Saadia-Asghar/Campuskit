@@ -1,0 +1,446 @@
+// CampusKit booking site. Plain JavaScript, no build step.
+{
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const H = 36e5, BUF = 30 * 6e4, OPEN = 14, SPAN = 14, LATE = 15 * 6e4;
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parts = s => s.split('-').map(Number);
+const nightStart = s => { const [y, m, d] = parts(s); return new Date(y, m - 1, d, OPEN).getTime(); };
+const toStart = (night, t) => { if (!night || !t) return NaN; const [h, mi] = t.split(':').map(Number); const [y, m, d] = parts(night); return new Date(y, m - 1, d + (h < 6 ? 1 : 0), h, mi).getTime(); };
+const nightOf = ms => { const d = new Date(ms); if (d.getHours() < 6) d.setDate(d.getDate() - 1); return ymd(d); };
+const ms = v => typeof v === 'number' ? v : Date.parse(v);
+const fmtT = v => { const d = new Date(ms(v)); let h = d.getHours(); const ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + ':' + pad(d.getMinutes()) + ' ' + ap; };
+const fmtD = s => { if (!s) return ''; const [y, m, d] = parts(String(s).slice(0, 10)); return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }); };
+const fmtDT = v => new Date(ms(v)).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const pkr = n => 'PKR ' + Math.round(+n || 0).toLocaleString();
+const gcode = s => { let x = 5381; for (const c of String(s)) x = (Math.imul(x, 33) ^ c.charCodeAt(0)) >>> 0; return 'G-' + x.toString(36).toUpperCase().slice(-4).padStart(4, '0'); };
+const AL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newRef = () => { const a = new Uint32Array(4); crypto.getRandomValues(a); return 'CK-' + [...a].map(v => AL[v % AL.length]).join(''); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const KITTO = '<svg viewBox="0 0 120 120" aria-hidden="true"><use href="#kitto"/></svg>';
+function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 4500); }
+
+/* ---------- booking rules: the same rules the database enforces ---------- */
+const ACTIVE = ['confirmed', 'out'];
+const REASONS = { signin: 'Sign in to book', no_kit: 'Choose a kit', no_group: 'Enter your group name', bad_time: 'Pick a valid night and start time', past: 'That start time has already passed', hours: 'Outside opening hours: kits run 2 pm to 4 am, for 1 to 6 hours', maintenance: 'This kit is being checked and cannot be booked right now', clash: 'That kit is already booked then', error: 'Something went wrong, please try again' };
+function check(req, kits, busy, now) {
+  const kit = kits.find(k => k.id === req.kit_id);
+  const no = (code, x) => ({ ok: false, code, reason: REASONS[code], ...x });
+  if (!kit) return no('no_kit');
+  if (!Number.isFinite(req.start)) return no('bad_time');
+  const end = req.start + req.hours * H, ns = nightStart(req.night);
+  if (req.start < now - 5 * 6e4) return no('past');
+  if (!(req.hours >= 1 && req.hours <= 6) || req.start < ns || end > ns + SPAN * H) return no('hours');
+  if (kit.status === 'maintenance') return no('maintenance');
+  const c = busy.find(b => b.kit_id === kit.id && ACTIVE.includes(b.status) && req.start < ms(b.end_at) + BUF && ms(b.start_at) < end + BUF);
+  if (c) return no('clash', { clash: c, reason: `That kit is booked ${fmtT(c.start_at)} to ${fmtT(c.end_at)}, and kits need 30 minutes between bookings` });
+  if (!String(req.group || '').trim()) return no('no_group');
+  return { ok: true, kit, end };
+}
+function returnOutcome(b, { missing, condition, at }) {
+  const late = at > ms(b.end_at) + LATE;
+  const deduction = Math.min(+b.deposit || 0, missing.length * 200 + (condition === 'damaged' ? 500 : condition === 'minor' ? 150 : 0));
+  return { late, deduction, kitStatus: (missing.length || condition === 'damaged') ? 'maintenance' : 'available' };
+}
+
+/* ---------- data layer: Supabase when configured, otherwise a browser-only demo ---------- */
+const CFG = window.CAMPUSKIT_CONFIG || {};
+const LIVE = !!(CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase);
+let api;
+if (LIVE) {
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+  const ok = ({ data, error }) => { if (error) throw error; return data; };
+  api = {
+    live: true,
+    async session() { const { data } = await sb.auth.getSession(); return data.session ? { id: data.session.user.id, email: data.session.user.email } : null; },
+    onAuth(fn) { sb.auth.onAuthStateChange((_e, s) => fn(s ? { id: s.user.id, email: s.user.email } : null)); },
+    async signIn(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); },
+    async signUp(email, password, meta) { const d = ok(await sb.auth.signUp({ email, password, options: { data: meta, emailRedirectTo: location.origin + location.pathname } })); return { needsConfirm: !d.session }; },
+    async signOut() { await sb.auth.signOut(); },
+    async profile(id) { return ok(await sb.from('profiles').select('*').eq('id', id).maybeSingle()); },
+    async saveProfile(id, p) { ok(await sb.from('profiles').update(p).eq('id', id)); },
+    async kits() { return ok(await sb.from('kits').select('*').order('sort').order('name')); },
+    async busy(from, to) { return ok(await sb.rpc('kit_busy', { p_from: new Date(from).toISOString(), p_to: new Date(to).toISOString() })); },
+    async book(r) { return ok(await sb.rpc('book_kit', { p_kit: r.kit_id, p_night: r.night, p_start: new Date(r.start).toISOString(), p_hours: r.hours, p_group: r.group, p_hostel: r.hostel, p_phone: r.phone, p_practice: !!r.practice })); },
+    async myBookings(id) { return ok(await sb.from('bookings').select('*').eq('user_id', id).order('start_at', { ascending: false })); },
+    async cancelMine(id) { return ok(await sb.rpc('cancel_my_booking', { p_id: id })); },
+    async allBookings() { return ok(await sb.from('bookings').select('*').order('start_at', { ascending: false }).limit(2000)); },
+    async attempts() { return ok(await sb.from('attempts').select('*').order('at', { ascending: false }).limit(2000)); },
+    async updateBooking(id, patch) { ok(await sb.from('bookings').update(patch).eq('id', id)); },
+    async saveKit(k) { ok(await sb.from('kits').upsert(k)); },
+    async settings() { return ok(await sb.from('settings').select('*').eq('id', 1).maybeSingle()) || { var_cost: 150 }; },
+    async saveSettings(s) { ok(await sb.from('settings').update(s).eq('id', 1)); }
+  };
+} else {
+  const LS = 'campuskit-demo-v2';
+  const SAMPLE = [
+    { id: 'party-a', name: 'Party Night Kit A', contents: ['Uno deck', 'Jenga set', 'Pictionary cards', '2 playing-card decks', 'Score pad and pens'], price: 500, deposit: 1000, status: 'available', sort: 1 },
+    { id: 'party-b', name: 'Party Night Kit B', contents: ['Uno deck', 'Jenga set', 'Pictionary cards', '2 playing-card decks', 'Score pad and pens'], price: 500, deposit: 1000, status: 'available', sort: 2 },
+    { id: 'strategy', name: 'Strategy Kit', contents: ['Chess set', 'Scrabble', 'Catan', 'Sand timer'], price: 600, deposit: 1500, status: 'available', sort: 3 },
+    { id: 'classic', name: 'Classic Kit', contents: ['Ludo board', 'Monopoly', 'Snakes and ladders', 'Dice set'], price: 400, deposit: 800, status: 'available', sort: 4 }];
+  let D; try { D = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { }
+  D = D || { kits: SAMPLE, bookings: [], attempts: [], profiles: {}, session: null, settings: { var_cost: 150 } };
+  const save = () => { try { localStorage.setItem(LS, JSON.stringify(D)); } catch (e) { } };
+  const listeners = [];
+  const userId = email => 'demo-' + gcode(email.toLowerCase()).slice(2);
+  const me = () => D.session;
+  const isAdmin = () => !!(me() && D.profiles[me().id]?.is_admin);
+  const clone = x => JSON.parse(JSON.stringify(x));
+  api = {
+    live: false,
+    async session() { return me(); },
+    onAuth(fn) { listeners.push(fn); },
+    async signIn(email, password) {
+      if (!email || !password) throw new Error('Enter your email and password.');
+      const id = userId(email); if (!D.profiles[id]) D.profiles[id] = { id, email, is_admin: /^admin@/i.test(email) };
+      D.session = { id, email }; save(); listeners.forEach(f => f(D.session));
+    },
+    async signUp(email, password, meta) {
+      if (!email || !password || password.length < 6) throw new Error('Use an email and a password of at least 6 characters.');
+      const id = userId(email); D.profiles[id] = { id, email, is_admin: /^admin@/i.test(email), ...meta };
+      D.session = { id, email }; save(); listeners.forEach(f => f(D.session)); return { needsConfirm: false };
+    },
+    async signOut() { D.session = null; save(); listeners.forEach(f => f(null)); },
+    async profile(id) { return clone(D.profiles[id] || null); },
+    async saveProfile(id, p) { D.profiles[id] = { ...D.profiles[id], ...p }; save(); },
+    async kits() { return clone(D.kits).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
+    async busy(from, to) { return D.bookings.filter(b => ACTIVE.includes(b.status) && ms(b.end_at) > from && ms(b.start_at) < to).map(b => ({ kit_id: b.kit_id, start_at: b.start_at, end_at: b.end_at, status: b.status })); },
+    async book(r) {
+      if (!me()) return { ok: false, code: 'signin' };
+      const c = check(r, D.kits, D.bookings, Date.now());
+      if (!c.ok) {
+        if (['clash', 'maintenance', 'hours', 'past'].includes(c.code)) { D.attempts.push({ id: uid(), at: new Date().toISOString(), user_id: me().id, kit_id: r.kit_id, night: r.night, start_at: new Date(r.start).toISOString(), hours: r.hours, code: c.code, practice: !!r.practice && isAdmin() }); save(); }
+        return { ok: false, code: c.code, clash_start: c.clash?.start_at, clash_end: c.clash?.end_at };
+      }
+      const b = { id: uid(), ref: newRef(), user_id: me().id, kit_id: c.kit.id, group_name: r.group.trim(), hostel: (r.hostel || '').trim(), phone: (r.phone || '').trim(), night: r.night, start_at: new Date(r.start).toISOString(), end_at: new Date(c.end).toISOString(), hours: r.hours, price: c.kit.price, deposit: c.kit.deposit, status: 'confirmed', practice: !!r.practice && isAdmin(), created_at: new Date().toISOString() };
+      D.bookings.push(b); save(); return { ok: true, booking: clone(b) };
+    },
+    async myBookings(id) { return clone(D.bookings.filter(b => b.user_id === id)).sort((a, b) => ms(b.start_at) - ms(a.start_at)); },
+    async cancelMine(id) { const b = D.bookings.find(x => x.id === id && x.user_id === me()?.id && x.status === 'confirmed'); if (b) { b.status = 'cancelled'; b.cancelled_at = new Date().toISOString(); save(); } return { ok: !!b }; },
+    async allBookings() { if (!isAdmin()) return []; return clone(D.bookings).sort((a, b) => ms(b.start_at) - ms(a.start_at)); },
+    async attempts() { if (!isAdmin()) return []; return clone(D.attempts).reverse(); },
+    async updateBooking(id, patch) { if (!isAdmin()) throw new Error('Admins only'); Object.assign(D.bookings.find(b => b.id === id), patch); save(); },
+    async saveKit(k) { if (!isAdmin()) throw new Error('Admins only'); const i = D.kits.findIndex(x => x.id === k.id); i < 0 ? D.kits.push(k) : D.kits[i] = k; save(); },
+    async settings() { return clone(D.settings); },
+    async saveSettings(s) { D.settings = { ...D.settings, ...s }; save(); }
+  };
+}
+
+/* ---------- app state ---------- */
+const S = { user: null, profile: null, kits: [], busy: [], mine: [], all: [], attempts: [], settings: { var_cost: 150 }, loaded: false };
+const isAdmin = () => !!S.profile?.is_admin;
+const kitName = id => S.kits.find(k => k.id === id)?.name || id;
+async function guard(p, msg) { try { return await p; } catch (e) { console.error(e); toast(msg || e.message || 'Something went wrong.'); throw e; } }
+
+async function loadKits() { S.kits = await guard(api.kits(), 'Could not load the kits.'); }
+async function loadBusy() { const ns = nightStart($('#fd').value); S.busy = await guard(api.busy(ns - 6 * H, ns + 20 * H), 'Could not load availability.'); }
+async function loadMine() { S.mine = S.user ? await guard(api.myBookings(S.user.id)) : []; }
+async function loadAdmin() {
+  if (!isAdmin()) return;
+  [S.all, S.attempts, S.settings] = await Promise.all([api.allBookings(), api.attempts(), api.settings()]).catch(e => { toast('Could not load the dashboard.'); throw e; });
+  $('#refreshed').textContent = 'Updated ' + new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + '. Refreshes every 30 seconds.';
+}
+async function setUser(u) {
+  S.user = u; S.profile = u ? await api.profile(u.id).catch(() => null) : null;
+  $('#whoami').textContent = u ? (S.profile?.full_name || u.email) + (isAdmin() ? ' · admin' : '') : '';
+  $('#signinBtn').hidden = !!u; $('#signout').hidden = !u;
+  $$('[data-auth]').forEach(e => e.hidden = !u); $$('[data-admin]').forEach(e => e.hidden = !isAdmin());
+  $('#practiceRow').hidden = !isAdmin();
+  if (S.profile) { $('#fg').value ||= S.profile.group_name || ''; $('#fo').value ||= S.profile.hostel || ''; $('#fp').value ||= S.profile.phone || ''; }
+  await Promise.all([loadMine(), loadAdmin()]).catch(() => { });
+  route();
+}
+
+/* ---------- routing ---------- */
+const ADMIN_TABS = ['admin', 'orders', 'inventory', 'logs', 'tests'];
+const VIEWS = ['home', 'signin', 'book', 'my', ...ADMIN_TABS];
+function route() {
+  let v = location.hash.slice(1); if (!VIEWS.includes(v)) v = 'home';
+  let show = ADMIN_TABS.includes(v) ? 'admin' : v;
+  if ((show === 'my' && !S.user) || (show === 'admin' && !isAdmin())) {
+    $('#deniedMsg').textContent = !S.user ? 'Sign in to see this page.' : 'This page is for CampusKit admins.';
+    $('#deniedMsg').nextElementSibling.hidden = !!S.user; show = 'denied';
+  }
+  if (show === 'signin' && S.user) { location.hash = '#book'; return; }
+  for (const x of ['home', 'signin', 'book', 'my', 'admin', 'denied']) $('#v-' + x).hidden = x !== show;
+  $$('#links a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (ADMIN_TABS.includes(v) ? 'admin' : v)));
+  $$('#atabs a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v));
+  for (const t of ADMIN_TABS) $('#a-' + t).hidden = t !== v;
+  if (v === 'tests' && !ran) runTests();
+  render();
+}
+addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+function render() { renderHome(); renderKitSelect(); renderLive(); renderBoard(); renderMine(); if (isAdmin()) { renderOverview(); renderOrders(); renderKits(); renderLogs(); } }
+
+/* ---------- home ---------- */
+function renderHome() {
+  $('#kitcards').innerHTML = S.kits.length ? S.kits.map(k => `<div class="kit"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(k.name)}</h3>${k.status === 'maintenance' ? '<span class="tag maintenance">Being checked</span>' : '<span class="tag available">Available</span>'}</div>
+   <div class="price">${pkr(k.price)} <small>per booking</small></div><div class="note">${pkr(k.deposit)} refundable deposit</div>
+   <ul>${(k.contents || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul><a class="btn sm" style="margin-top:auto;align-self:flex-start" href="#book" data-pick="${esc(k.id)}">Book this kit</a></div>`).join('')
+    : `<div class="empty">${KITTO}${S.loaded ? 'No kits yet.' : 'Loading kits…'}</div>`;
+}
+$('#kitcards').addEventListener('click', e => { const a = e.target.closest('[data-pick]'); if (a) setTimeout(() => { $('#fk').value = a.dataset.pick; renderLive(); renderBoard(); }); });
+
+/* ---------- auth ---------- */
+let mode = 'in';
+function setAuthMode(m) { mode = m; $('#segIn').setAttribute('aria-pressed', m === 'in'); $('#segUp').setAttribute('aria-pressed', m === 'up'); $$('[data-up]').forEach(e => e.hidden = m !== 'up'); $('#authGo').textContent = m === 'up' ? 'Create account' : 'Sign in'; $('#authTitle').textContent = m === 'up' ? 'Create your account' : 'Sign in'; $('#aPass').autocomplete = m === 'up' ? 'new-password' : 'current-password'; $('#authMsg').hidden = true; }
+$('#segIn').onclick = () => setAuthMode('in'); $('#segUp').onclick = () => setAuthMode('up');
+$('#authForm').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#authMsg'); m.hidden = true; $('#authGo').disabled = true;
+  const email = $('#aEmail').value.trim(), pw = $('#aPass').value;
+  try {
+    if (mode === 'up') {
+      if (!$('#aGroup').value.trim()) throw new Error('Add your group name.');
+      const r = await api.signUp(email, pw, { full_name: $('#aName').value.trim(), group_name: $('#aGroup').value.trim(), hostel: $('#aHostel').value.trim(), phone: $('#aPhone').value.trim() });
+      if (r.needsConfirm) { m.className = 'msg'; m.textContent = 'Almost done: open the email we just sent and tap the link to confirm your account, then sign in.'; m.hidden = false; setAuthMode('in'); m.hidden = false; return; }
+    } else await api.signIn(email, pw);
+    $('#authForm').reset(); setAuthMode('in'); location.hash = '#book';
+  } catch (x) { m.className = 'msg bad'; m.textContent = /invalid login/i.test(x.message) ? 'That email and password do not match. Try again or create an account.' : x.message; m.hidden = false; }
+  finally { $('#authGo').disabled = false; }
+});
+$('#signout').onclick = async () => { await api.signOut(); location.hash = '#home'; };
+
+/* ---------- booking ---------- */
+function req() { const night = $('#fd').value, t = $('#ft').value; return { kit_id: $('#fk').value, night, start: toStart(night, t), hours: +$('#fh').value, group: $('#fg').value, hostel: $('#fo').value, phone: $('#fp').value, practice: $('#fx').checked }; }
+let last = null;
+function renderKitSelect() { const s = $('#fk'), v = s.value; s.innerHTML = S.kits.length ? S.kits.map(k => `<option value="${esc(k.id)}">${esc(k.name)} · ${pkr(k.price)}${k.status === 'maintenance' ? ' (being checked)' : ''}</option>`).join('') : '<option value="">No kits yet</option>'; if (S.kits.some(k => k.id === v)) s.value = v; }
+function renderLive() {
+  const r = req(), c = check(r, S.kits, S.busy, Date.now()); last = { r, c }; const e = $('#live');
+  if (!S.user && (c.ok || c.code === 'no_group')) { e.className = 'check ok'; e.textContent = 'This slot is free. Sign in to book it.'; }
+  else if (c.ok) { e.className = 'check ok'; e.textContent = `Free: ${fmtT(r.start)} to ${fmtT(c.end)}. ${pkr(c.kit.price)} plus a ${pkr(c.kit.deposit)} refundable deposit, paid at pickup.`; }
+  else if (c.code === 'no_group') { e.className = 'check ok'; e.textContent = 'This slot is free. Add your group name to book it.'; }
+  else { e.className = 'check no'; e.textContent = c.reason + '.'; }
+  $('#confirm').textContent = S.user ? 'Confirm booking' : 'Sign in to book';
+}
+function renderBoard() {
+  const night = $('#fd').value; if (!night || $('#v-book').hidden) return; const ns = nightStart(night), W = SPAN * H;
+  $('#bdate').textContent = fmtD(night);
+  $('#ticks').innerHTML = [0, 2, 4, 6, 8, 10, 12, 14].map(h => `<span style="left:${h / SPAN * 100}%">${fmtT(ns + h * H).replace(':00', '')}</span>`).join('');
+  if (!S.kits.length) { $('#lanes').innerHTML = `<div class="empty" style="margin-top:10px">${S.loaded ? 'No kits yet.' : 'Loading…'}</div>`; return; }
+  const now = Date.now(), r = last?.r, good = last && (last.c.ok || last.c.code === 'no_group');
+  const mine = new Set(S.mine.filter(b => ACTIVE.includes(b.status)).map(b => b.kit_id + '|' + ms(b.start_at)));
+  $('#lanes').innerHTML = S.kits.map(k => {
+    const bs = S.busy.filter(b => b.kit_id === k.id && ms(b.end_at) > ns && ms(b.start_at) < ns + W);
+    const blocks = bs.map(b => { const l = Math.max(0, (ms(b.start_at) - ns) / W), w = Math.min(1, (ms(b.end_at) - ns) / W) - l; const my = mine.has(b.kit_id + '|' + ms(b.start_at)); return `<span class="blk ${b.status === 'out' ? 'out' : ''}${my ? ' mine' : ''}" style="left:${l * 100}%;width:${w * 100}%" title="${my ? 'Your booking, ' : 'Booked, '}${fmtT(b.start_at)} to ${fmtT(b.end_at)}">${my ? 'Yours' : 'Booked'}</span>`; }).join('');
+    let ghost = ''; if (r && r.kit_id === k.id && r.night === night && Number.isFinite(r.start)) { const l = Math.max(0, (r.start - ns) / W), w = Math.max(0, Math.min(1, (r.start + r.hours * H - ns) / W) - l); ghost = `<span class="ghost${good ? '' : ' no'}" style="left:${l * 100}%;width:${w * 100}%"></span>`; }
+    const nl = now > ns && now < ns + W ? `<span class="nowl" style="left:${(now - ns) / W * 100}%"></span>` : '';
+    const m = k.status === 'maintenance';
+    return `<div class="lane"><div class="lname">${esc(k.name)}<small>${m ? 'Being checked' : pkr(k.price)}</small></div><div class="track${m ? ' maint' : ''}" data-kit="${esc(k.id)}">${m ? '<span class="mt">Not bookable right now</span>' : ''}${blocks}${ghost}${nl}</div></div>`;
+  }).join('');
+}
+$('#lanes').addEventListener('click', e => {
+  const t = e.target.closest('.track'); if (!t || t.classList.contains('maint')) return;
+  const rc = t.getBoundingClientRect(), f = (e.clientX - rc.left) / rc.width, ns = nightStart($('#fd').value);
+  const d = new Date(Math.min(ns + Math.round(f * SPAN * 2) / 2 * H, ns + (SPAN - 1) * H));
+  $('#fk').value = t.dataset.kit; $('#ft').value = pad(d.getHours()) + ':' + pad(d.getMinutes()); renderLive(); renderBoard();
+  if (innerWidth < 820) $('#bf').scrollIntoView({ behavior: 'smooth' });
+});
+for (const id of ['#fk', '#ft', '#fh', '#fg', '#fo', '#fp']) $(id).addEventListener('input', () => { renderLive(); renderBoard(); });
+$('#fd').addEventListener('change', async () => { await loadBusy().catch(() => { }); renderLive(); renderBoard(); });
+const shift = async n => { const [y, m, d] = parts($('#fd').value); $('#fd').value = ymd(new Date(y, m - 1, d + n)); await loadBusy().catch(() => { }); renderLive(); renderBoard(); };
+$('#prev').onclick = () => shift(-1); $('#next').onclick = () => shift(1);
+$('#today').onclick = async () => { $('#fd').value = nightOf(Date.now()); await loadBusy().catch(() => { }); renderLive(); renderBoard(); };
+
+let busyBook = false;
+$('#bf').addEventListener('submit', async e => {
+  e.preventDefault(); if (!S.user) { location.hash = '#signin'; return; } if (busyBook) return;
+  const r = req(), c = check(r, S.kits, S.busy, Date.now());
+  if (!c.ok && ['no_kit', 'bad_time', 'no_group'].includes(c.code)) { toast(c.reason + '.'); return; }
+  busyBook = true; $('#confirm').disabled = true;
+  try {
+    const res = await api.book(r);
+    await loadBusy().catch(() => { });
+    if (!res.ok) {
+      const why = res.code === 'clash' && res.clash_start ? `That kit is booked ${fmtT(res.clash_start)} to ${fmtT(res.clash_end)}, and kits need 30 minutes between bookings` : REASONS[res.code] || REASONS.error;
+      $('#result').innerHTML = `<div class="rej pop"><b>Not booked</b>${esc(why)}.<p style="margin:8px 0 0;color:var(--ink)">Try another time or kit: empty track on the board is free.</p></div>`;
+    } else {
+      const b = res.booking; showTicket(b);
+      if (!S.profile?.group_name && S.user) api.saveProfile(S.user.id, { group_name: b.group_name, hostel: b.hostel, phone: b.phone }).catch(() => { });
+      await Promise.all([loadMine(), loadAdmin()]).catch(() => { });
+    }
+    render();
+  } catch (x) { toast('Could not reach the booking system. Check your connection and try again.'); }
+  finally { busyBook = false; $('#confirm').disabled = false; }
+});
+const ticketText = b => `CampusKit booking confirmed\nCode: ${b.ref}\nKit: ${kitName(b.kit_id)}\nNight: ${fmtD(b.night)}, ${fmtT(b.start_at)} to ${fmtT(b.end_at)}\nGroup: ${b.group_name}${b.hostel ? ' (' + b.hostel + ')' : ''}\nPay at pickup: ${pkr(b.price)} + ${pkr(b.deposit)} refundable deposit\nShow this code when you collect the kit.`.replace(/ /g, ' ');
+function showTicket(b) {
+  $('#result').innerHTML = `<div class="ticket pop"><div class="tt">${KITTO}<div><div style="font-weight:700">Booked! Your code is</div><div class="ref">${esc(b.ref)}</div></div></div>
+  <dl><dt>Kit</dt><dd>${esc(kitName(b.kit_id))}</dd><dt>Night</dt><dd>${esc(fmtD(b.night))}</dd><dt>Time</dt><dd>${fmtT(b.start_at)} to ${fmtT(b.end_at)}</dd><dt>Group</dt><dd>${esc(b.group_name)}${b.hostel ? ' · ' + esc(b.hostel) : ''}</dd><dt>Pay at pickup</dt><dd>${pkr(b.price)} + ${pkr(b.deposit)} deposit</dd></dl>
+  <div style="padding:0 20px 20px" class="row"><button class="btn sm" id="tc">Copy for WhatsApp</button><a class="btn alt sm" href="#my">My bookings</a></div></div>`;
+  $('#tc').onclick = () => copy(ticketText(b));
+}
+async function copy(t) { try { await navigator.clipboard.writeText(t); toast('Copied.'); } catch (e) { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); try { document.execCommand('copy'); toast('Copied.'); } catch (x) { toast('Copy is blocked here.'); } a.remove(); } }
+
+/* ---------- my bookings ---------- */
+const STATUS = { confirmed: 'Confirmed', out: 'Picked up', returned: 'Returned', cancelled: 'Cancelled' };
+let armed = null;
+function renderMine() {
+  if (!S.user) return;
+  $('#mylist').innerHTML = S.mine.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Code</th><th>Kit</th><th>When</th><th>Status</th><th></th></tr></thead><tbody>${S.mine.map(b => `<tr><td><b>${esc(b.ref)}</b></td><td>${esc(kitName(b.kit_id))}</td><td>${esc(fmtD(b.night))}<br><span class="note">${fmtT(b.start_at)} to ${fmtT(b.end_at)}</span></td><td><span class="tag ${esc(b.status)}">${esc(STATUS[b.status] || b.status)}</span>${b.status === 'returned' && b.deduction ? `<br><span class="note">${pkr(b.deduction)} kept from deposit</span>` : ''}</td><td>${b.status === 'confirmed' && ms(b.start_at) > Date.now() ? `<button class="btn alt sm" data-cancel="${esc(b.id)}">${armed === b.id ? 'Tap again to cancel' : 'Cancel'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`
+    : `<div class="empty">${KITTO}No bookings yet.<a class="btn" href="#book">Book a kit</a></div>`;
+  if (S.profile && document.activeElement?.closest('#pf') == null) { $('#pName').value = S.profile.full_name || ''; $('#pGroup').value = S.profile.group_name || ''; $('#pHostel').value = S.profile.hostel || ''; $('#pPhone').value = S.profile.phone || ''; }
+}
+$('#mylist').addEventListener('click', async e => {
+  const t = e.target.closest('[data-cancel]'); if (!t) return; const id = t.dataset.cancel;
+  if (armed !== id) { armed = id; renderMine(); setTimeout(() => { if (armed === id) { armed = null; renderMine(); } }, 3000); return; }
+  armed = null; await guard(api.cancelMine(id), 'Could not cancel.'); await Promise.all([loadMine(), loadBusy()]); toast('Booking cancelled.'); render();
+});
+$('#pf').addEventListener('submit', async e => {
+  e.preventDefault(); const p = { full_name: $('#pName').value.trim(), group_name: $('#pGroup').value.trim(), hostel: $('#pHostel').value.trim(), phone: $('#pPhone').value.trim() };
+  await guard(api.saveProfile(S.user.id, p), 'Could not save your details.'); S.profile = { ...S.profile, ...p }; toast('Details saved.');
+});
+
+/* ---------- admin: overview ---------- */
+const real = () => S.all.filter(b => !b.practice), realA = () => S.attempts.filter(a => !a.practice);
+function renderOverview() {
+  const now = Date.now(), today = nightOf(now);
+  const todays = S.all.filter(b => b.night === today && b.status !== 'cancelled').sort((a, b) => ms(a.start_at) - ms(b.start_at));
+  const out = S.all.filter(b => b.status === 'out'), overdue = out.filter(b => ms(b.end_at) + LATE < now);
+  const new24 = S.all.filter(b => ms(b.created_at) > now - 24 * H).length;
+  const upcoming = S.all.filter(b => b.status === 'confirmed' && ms(b.end_at) > now).length;
+  const coll = real().filter(b => b.status === 'out' || b.status === 'returned').reduce((s, b) => s + (+b.price || 0), 0);
+  $('#otiles').innerHTML = [['k', new24, 'New orders in the last 24 hours'], ['', upcoming, 'Upcoming bookings'], ['', todays.length, 'Bookings tonight'], ['', out.length, 'Kits out now'], [overdue.length ? 'c' : '', overdue.length, 'Overdue returns'], ['', pkr(coll), 'Revenue collected']].map(([c, v, l]) => `<div class="tile ${c}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  $('#today-list').innerHTML = todays.length ? orderTable(todays) : `<div class="empty">Nothing booked tonight yet.</div>`;
+  $('#recent').innerHTML = S.all.length ? orderTable([...S.all].sort((a, b) => ms(b.created_at) - ms(a.created_at)).slice(0, 8)) : `<div class="empty">${KITTO}No orders yet. Share the site link with hostel groups to get the first one.</div>`;
+}
+function orderTable(list) {
+  return `<div class="scroll"><table class="stack"><thead><tr><th>Code</th><th>Customer</th><th>Kit</th><th>When</th><th>Status</th><th>Action</th></tr></thead><tbody>${list.map(b => `<tr>
+   <td><b>${esc(b.ref)}</b>${b.practice ? ' <span class="tag">practice</span>' : ''}<br><span class="note">ordered ${esc(fmtDT(b.created_at))}</span></td>
+   <td>${esc(b.group_name)}${b.hostel ? ', ' + esc(b.hostel) : ''}${b.phone ? `<br><span class="note">${esc(b.phone)}</span>` : ''}</td><td>${esc(kitName(b.kit_id))}</td>
+   <td>${esc(fmtD(b.night))}<br><span class="note">${fmtT(b.start_at)} to ${fmtT(b.end_at)}</span></td>
+   <td><span class="tag ${esc(b.status)}">${esc(STATUS[b.status] || b.status)}</span>${b.status === 'out' && ms(b.end_at) + LATE < Date.now() ? ' <span class="tag maintenance">overdue</span>' : ''}${b.status === 'returned' ? `<br><span class="note">${b.late ? 'Late' : 'On time'}, ${(b.missing || []).length ? esc(b.missing.length) + ' missing' : 'complete'}${b.deduction ? ', ' + pkr(b.deduction) + ' kept' : ''}</span>` : ''}</td>
+   <td><div class="row">${b.status === 'confirmed' ? `<button class="btn sm" data-a="pick" data-id="${esc(b.id)}">Picked up</button><button class="btn alt sm" data-a="cancel" data-id="${esc(b.id)}">${armed === b.id ? 'Tap again' : 'Cancel'}</button>` : b.status === 'out' ? `<button class="btn sm" data-a="ret" data-id="${esc(b.id)}">Record return</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ---------- admin: orders, pickups and returns ---------- */
+let retId = null;
+function renderOrders() {
+  const f = $('#ofil').value, q = $('#oq').value.trim().toLowerCase();
+  const list = S.all.filter(b => (f === 'all' || b.status === f) && (!q || [b.ref, b.group_name, b.hostel, b.phone].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => f === 'returned' || f === 'cancelled' || f === 'all' ? ms(b.start_at) - ms(a.start_at) : ms(a.start_at) - ms(b.start_at));
+  $('#olist').innerHTML = list.length ? orderTable(list) : `<div class="empty">No orders here.</div>`;
+  const b = S.all.find(x => x.id === retId);
+  if (!b || b.status !== 'out') { $('#rp').innerHTML = ''; $('#rp').dataset.id = ''; return; }
+  if ($('#rp').dataset.id === b.id) return;
+  const k = S.kits.find(x => x.id === b.kit_id) || { contents: [] }; $('#rp').dataset.id = b.id;
+  $('#rp').innerHTML = `<form class="panel" id="rf"><h3>Check in ${esc(b.ref)}: ${esc(kitName(b.kit_id))}</h3><p class="note" style="margin:0 0 10px">Untick anything that did not come back. Due back ${fmtT(b.end_at)}.</p>
+   <div class="items">${(k.contents || []).map((c, i) => `<label><input type="checkbox" checked data-item="${i}"> ${esc(c)}</label>`).join('')}</div>
+   <div class="grid2" style="margin-top:10px"><div><label for="rc">Condition</label><select id="rc"><option value="good">Good</option><option value="minor">Minor wear or damage</option><option value="damaged">Damaged, needs repair</option></select></div><div><label for="rd">Deposit kept (PKR)</label><input id="rd" type="number" min="0" step="50"></div></div>
+   <p class="note" id="rhint"></p><div class="row"><button class="btn" type="submit">Save return</button><button class="btn alt" type="button" id="rx">Close</button></div></form>`;
+  const vals = () => ({ missing: $$('#rf [data-item]').filter(c => !c.checked).map(c => k.contents[+c.dataset.item]), condition: $('#rc').value, at: Date.now() });
+  const upd = () => { const o = returnOutcome(b, vals()); $('#rd').value = o.deduction; $('#rhint').textContent = (o.late ? 'Late return. ' : 'On time. ') + (o.kitStatus === 'maintenance' ? 'The kit will be marked as being checked.' : 'The kit goes back on the shelf.') + ' Suggested: PKR 200 per missing item, 150 for minor and 500 for serious damage, up to the deposit.'; };
+  $('#rf').addEventListener('change', e => { if (e.target.id !== 'rd') upd(); }); upd();
+  $('#rx').onclick = () => { retId = null; renderOrders(); };
+  $('#rf').addEventListener('submit', async e => {
+    e.preventDefault(); const v = vals(), o = returnOutcome(b, v);
+    await guard(api.updateBooking(b.id, { status: 'returned', returned_at: new Date(v.at).toISOString(), missing: v.missing, condition: v.condition, late: o.late, deduction: Math.max(0, +$('#rd').value || 0) }), 'Could not save the return.');
+    const kit = S.kits.find(x => x.id === b.kit_id); if (kit && o.kitStatus === 'maintenance') await guard(api.saveKit({ ...kit, status: 'maintenance' }));
+    retId = null; toast(`${b.ref} checked in.${o.kitStatus === 'maintenance' ? ' Kit marked as being checked.' : ''}`); await refreshAll();
+  });
+}
+$('#ofil').onchange = renderOrders; $('#oq').oninput = renderOrders;
+$('#v-admin').addEventListener('click', async e => {
+  const t = e.target.closest('button[data-a]'); if (!t) return; const b = S.all.find(x => x.id === t.dataset.id); if (!b) return;
+  if (t.dataset.a === 'pick') { await guard(api.updateBooking(b.id, { status: 'out', picked_at: new Date().toISOString() }), 'Could not update.'); toast(`${b.ref} picked up.`); await refreshAll(); }
+  if (t.dataset.a === 'ret') { retId = b.id; if (location.hash !== '#orders') { $('#ofil').value = 'out'; location.hash = '#orders'; } else renderOrders(); setTimeout(() => $('#rp').scrollIntoView({ behavior: 'smooth' }), 50); }
+  if (t.dataset.a === 'cancel') { if (armed !== b.id) { armed = b.id; render(); setTimeout(() => { if (armed === b.id) { armed = null; render(); } }, 3000); return; } armed = null; await guard(api.updateBooking(b.id, { status: 'cancelled', cancelled_at: new Date().toISOString() }), 'Could not cancel.'); await refreshAll(); }
+});
+
+/* ---------- admin: inventory ---------- */
+let editKit = null;
+function renderKits() {
+  $('#ikits').innerHTML = S.kits.map(k => {
+    const out = S.all.some(b => b.kit_id === k.id && b.status === 'out'), n = S.all.filter(b => b.kit_id === k.id && b.status === 'returned').length;
+    const nx = S.all.filter(b => b.kit_id === k.id && b.status === 'confirmed' && ms(b.end_at) > Date.now()).sort((a, b) => ms(a.start_at) - ms(b.start_at))[0];
+    const st = k.status === 'maintenance' ? ['maintenance', 'Being checked'] : out ? ['out', 'Out now'] : ['available', 'On the shelf'];
+    return `<div class="kit"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(k.name)}</h3><span class="tag ${st[0]}">${st[1]}</span></div><div><b>${pkr(k.price)}</b> <span class="note">per booking · ${pkr(k.deposit)} deposit</span></div>
+     <ul>${(k.contents || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul><div class="note">${n} completed rental${n === 1 ? '' : 's'}${nx ? ` · next ${esc(nx.ref)}, ${esc(fmtD(nx.night))} ${fmtT(nx.start_at)}` : ''}</div>
+     <div class="row" style="margin-top:auto">${k.status === 'maintenance' ? `<button class="btn sm" data-k="svc" data-id="${esc(k.id)}">Back on the shelf</button>` : `<button class="btn alt sm" data-k="mnt" data-id="${esc(k.id)}">Take off the shelf</button>`}<button class="btn alt sm" data-k="edit" data-id="${esc(k.id)}">Edit</button></div></div>`;
+  }).join('') || `<div class="empty">No kits yet. Add one below.</div>`;
+}
+$('#ikits').addEventListener('click', async e => {
+  const t = e.target.closest('button[data-k]'); if (!t) return; const k = S.kits.find(x => x.id === t.dataset.id); if (!k) return;
+  if (t.dataset.k === 'edit') { editKit = k.id; $('#kn').value = k.name; $('#kc').value = (k.contents || []).join('\n'); $('#kp').value = k.price; $('#kd').value = k.deposit; $('#kft').textContent = 'Edit ' + k.name; $('#ks').textContent = 'Save kit'; $('#kx').hidden = false; $('#kf').scrollIntoView({ behavior: 'smooth' }); return; }
+  await guard(api.saveKit({ ...k, status: t.dataset.k === 'svc' ? 'available' : 'maintenance' }), 'Could not update the kit.'); await refreshAll();
+});
+const resetKf = () => { editKit = null; $('#kf').reset(); $('#kft').textContent = 'Add a kit'; $('#ks').textContent = 'Add kit'; $('#kx').hidden = true; };
+$('#kx').onclick = resetKf;
+$('#kf').addEventListener('submit', async e => {
+  e.preventDefault(); const name = $('#kn').value.trim(); if (!name) { toast('Give the kit a name.'); return; }
+  const old = S.kits.find(k => k.id === editKit);
+  const k = { id: old ? old.id : name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + uid().slice(-4), name, contents: $('#kc').value.split('\n').map(s => s.trim()).filter(Boolean), price: Math.max(0, Math.round(+$('#kp').value || 0)), deposit: Math.max(0, Math.round(+$('#kd').value || 0)), status: old ? old.status : 'available', sort: old ? old.sort : S.kits.length + 1 };
+  await guard(api.saveKit(k), 'Could not save the kit.'); toast(old ? 'Kit saved.' : 'Kit added.'); resetKf(); await refreshAll();
+});
+
+/* ---------- admin: logs and metrics ---------- */
+function metrics() {
+  const B = real(), A = realA(), live = B.filter(b => b.status !== 'cancelled'), ret = B.filter(b => b.status === 'returned'), coll = B.filter(b => b.status === 'out' || b.status === 'returned');
+  const groups = {}; for (const b of live) { const g = gcode(b.user_id || b.group_name); groups[g] = (groups[g] || 0) + 1; }
+  const vc = +S.settings.var_cost || 0, rev = coll.reduce((s, b) => s + (+b.price || 0), 0), pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
+  return [['k', pct(B.length, B.length + A.length), `Requests confirmed (${B.length} of ${B.length + A.length})`], ['', Object.keys(groups).length, 'Distinct customer groups'], ['', Object.values(groups).filter(n => n > 1).length, 'Groups who booked again'],
+    ['', A.filter(a => a.code === 'clash').length, 'Double bookings blocked'], ['', B.filter(b => b.status === 'cancelled').length, 'Cancellations'], ['', pct(coll.length, B.filter(b => b.status !== 'cancelled' && ms(b.start_at) < Date.now()).length), 'Pickup rate (no-shows excluded)'],
+    ['', pct(ret.filter(b => !b.late).length, ret.length), `On-time returns (${ret.length} returned)`], ['', pct(ret.filter(b => !(b.missing || []).length && b.condition !== 'damaged').length, ret.length), 'Kits returned complete'],
+    ['', pkr(rev), `Revenue collected (${coll.length} rentals)`], ['', coll.length ? pkr(rev / coll.length) : '–', 'Average price per rental'], ['', coll.length ? pkr(rev / coll.length - vc) : '–', 'Contribution per rental'], ['', pkr(rev - vc * coll.length), 'Total contribution'],
+    ['', live.length ? (live.reduce((s, b) => s + (ms(b.start_at) - ms(b.created_at)), 0) / live.length / H).toFixed(1) + ' h' : '–', 'Average booking lead time']];
+}
+function renderLogs() {
+  if (document.activeElement !== $('#vc')) $('#vc').value = S.settings.var_cost ?? 150;
+  $('#ltiles').innerHTML = metrics().map(([c, v, l]) => `<div class="tile ${c}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  const B = real().sort((a, b) => ms(a.start_at) - ms(b.start_at)), A = realA().sort((a, b) => ms(a.at) - ms(b.at));
+  $('#ltab tbody').innerHTML = B.length ? B.map(b => `<tr><td>${esc(b.ref)}</td><td>${esc(gcode(b.user_id || b.group_name))}</td><td>${esc(b.hostel)}</td><td>${esc(kitName(b.kit_id))}</td><td>${esc(fmtD(b.night))}, ${fmtT(b.start_at)}</td><td class="n">${((ms(b.start_at) - ms(b.created_at)) / H).toFixed(1)}&nbsp;h</td><td>${esc(b.status)}</td><td>${b.status === 'returned' ? (b.late ? 'late' : 'on time') + ', ' + ((b.missing || []).length ? esc(b.missing.length) + ' missing' : 'complete') + ', ' + esc(b.condition) : ''}</td><td class="n">${pkr(b.price)}</td></tr>`).join('') : `<tr><td colspan="9" class="note">No real bookings yet.</td></tr>`;
+  $('#atab tbody').innerHTML = A.length ? A.map(a => `<tr><td>${esc(fmtDT(a.at))}</td><td>${esc(a.user_id ? gcode(a.user_id) : '–')}</td><td>${esc(kitName(a.kit_id))}</td><td>${esc(fmtD(a.night))}, ${a.start_at ? fmtT(a.start_at) : ''} for ${esc(a.hours)}h</td><td>${esc(REASONS[a.code] || a.code)}</td></tr>`).join('') : `<tr><td colspan="5" class="note">No rejected requests yet.</td></tr>`;
+}
+function csv() {
+  const q = v => { const s = String(v ?? '').replace(/ /g, ' '); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const iso = v => v ? new Date(ms(v)).toISOString() : '';
+  const head = ['record', 'booking_code', 'group_code', 'hostel', 'kit', 'night', 'start', 'end', 'hours', 'lead_time_h', 'status', 'reject_reason', 'price_pkr', 'deposit_pkr', 'picked_up', 'returned_on_time', 'returned_complete', 'condition', 'missing_items', 'deposit_kept_pkr', 'created_at'];
+  const rows = real().map(b => ['booking', b.ref, gcode(b.user_id || b.group_name), b.hostel, kitName(b.kit_id), b.night, iso(b.start_at), iso(b.end_at), b.hours, ((ms(b.start_at) - ms(b.created_at)) / H).toFixed(2), b.status, '', b.price, b.deposit, b.picked_at || b.status === 'returned' ? 'yes' : 'no', b.status === 'returned' ? (b.late ? 'no' : 'yes') : '', b.status === 'returned' ? ((b.missing || []).length || b.condition === 'damaged' ? 'no' : 'yes') : '', b.condition || '', (b.missing || []).length, b.deduction || 0, iso(b.created_at)]);
+  const rej = realA().map(a => ['rejected', '', a.user_id ? gcode(a.user_id) : '', '', kitName(a.kit_id), a.night, iso(a.start_at), '', a.hours, '', 'rejected', a.code, '', '', '', '', '', '', '', '', iso(a.at)]);
+  return [head, ...rows, ...rej].map(r => r.map(q).join(',')).join('\n');
+}
+$('#lcopy').onclick = () => copy(csv());
+$('#ldl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv()], { type: 'text/csv' })); a.download = 'campuskit-booking-log-' + ymd(new Date()) + '.csv'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+$('#vc').addEventListener('change', async () => { const v = Math.max(0, Math.round(+$('#vc').value || 0)); S.settings = { ...S.settings, var_cost: v }; await guard(api.saveSettings({ var_cost: v }), 'Could not save.'); renderLogs(); });
+
+/* ---------- admin: verification tests ---------- */
+let ran = false, TR = [];
+function runTests() {
+  ran = true; const TN = '2026-12-10', ns = nightStart(TN), now = ns - 24 * H;
+  const kits = [{ id: 'K1', name: 'Test Kit 1', price: 500, deposit: 1000, status: 'available' }, { id: 'K2', name: 'Test Kit 2', price: 500, deposit: 1000, status: 'available' }, { id: 'K3', name: 'Test Kit 3', price: 500, deposit: 1000, status: 'maintenance' }];
+  const bk = []; const R = (kit_id, t, h, night = TN) => ({ kit_id, night, start: toStart(night, t), hours: h, group: 'Test group' });
+  const book = r => { const c = check(r, kits, bk, now); if (c.ok) { const b = { id: uid(), ref: newRef(), kit_id: r.kit_id, start_at: new Date(r.start).toISOString(), end_at: new Date(c.end).toISOString(), status: 'confirmed', deposit: c.kit.deposit }; bk.push(b); return [c, b]; } return [c, null]; };
+  const T = []; const add = (id, name, input, expect, fn) => { let actual, pass; try { [actual, pass] = fn(); } catch (x) { actual = 'Error: ' + x.message; pass = false; } T.push({ id, name, input, expect, actual, pass }); };
+  let first;
+  add('TC-01', 'Successful booking', 'Kit 1, 10 Dec, 7 pm, 3 hours, kit free', 'Confirmed with a CK code', () => { const [c, b] = book(R('K1', '19:00', 3)); first = b; return [c.ok ? `Confirmed ${b.ref}, ends ${fmtT(b.end_at)}` : 'Rejected: ' + c.reason, c.ok && /^CK-/.test(b.ref) && ms(b.end_at) - ms(b.start_at) === 3 * H]; });
+  add('TC-02', 'Double booking', 'Kit 1, 10 Dec, 8 pm, 2 hours (overlaps TC-01)', 'Rejected as a clash with TC-01', () => { const [c] = book(R('K1', '20:00', 2)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.reason, !c.ok && c.code === 'clash' && c.clash === first]; });
+  add('TC-03', 'Too little handover time', 'Kit 1, 10:15 pm (15 min after TC-01 ends)', 'Rejected, 30 min needed', () => { const [c] = book(R('K1', '22:15', 2)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, !c.ok && c.code === 'clash']; });
+  add('TC-04', 'Back-to-back at the 30-minute edge', 'Kit 1, 10:30 pm, 2 hours', 'Confirmed', () => { const [c, b] = book(R('K1', '22:30', 2)); return [c.ok ? 'Confirmed ' + b.ref : 'Rejected: ' + c.code, c.ok]; });
+  add('TC-05', 'Same time, different kit', 'Kit 2, 10 Dec, 7 pm, 3 hours', 'Confirmed', () => { const [c, b] = book(R('K2', '19:00', 3)); return [c.ok ? 'Confirmed ' + b.ref : 'Rejected: ' + c.code, c.ok]; });
+  add('TC-06', 'Kit being checked', 'Kit 3, 10 Dec, 7 pm', 'Rejected, not bookable', () => { const [c] = book(R('K3', '19:00', 2)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, !c.ok && c.code === 'maintenance']; });
+  add('TC-07', 'Start time in the past', 'Kit 2, 8 Dec, 7 pm', 'Rejected as past', () => { const [c] = book(R('K2', '19:00', 2, '2026-12-08')); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, !c.ok && c.code === 'past']; });
+  add('TC-08', 'Outside opening hours', 'Kit 2, 3 am start, 2 hours (ends 5 am)', 'Rejected, kits back by 4 am', () => { const [c] = book(R('K2', '03:00', 2)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, !c.ok && c.code === 'hours']; });
+  add('TC-09', 'Return with a missing item', 'TC-01 kit back 5 min after end, 1 item missing', 'On time, PKR 200 kept, kit off the shelf', () => { const o = returnOutcome(first, { missing: ['Jenga set'], condition: 'good', at: ms(first.end_at) + 5 * 6e4 }); return [`${o.late ? 'Late' : 'On time'}, PKR ${o.deduction} kept, kit ${o.kitStatus}`, !o.late && o.deduction === 200 && o.kitStatus === 'maintenance']; });
+  add('TC-10', 'Late but complete return', 'TC-01 kit back 40 min late, complete', 'Late, nothing kept, kit available', () => { const o = returnOutcome(first, { missing: [], condition: 'good', at: ms(first.end_at) + 40 * 6e4 }); return [`${o.late ? 'Late' : 'On time'}, PKR ${o.deduction} kept, kit ${o.kitStatus}`, o.late && o.deduction === 0 && o.kitStatus === 'available']; });
+  add('TC-11', 'Cancelling frees the slot', 'Cancel TC-01, then book Kit 1 at 8 pm', 'Confirmed', () => { first.status = 'cancelled'; const [c] = book(R('K1', '20:00', 1)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, c.ok]; });
+  TR = T; const p = T.filter(t => t.pass).length;
+  $('#tsum').innerHTML = `<span class="tag ${p === T.length ? 'pass' : 'fail'}" style="font-size:16px;padding:4px 12px">${p} of ${T.length} passed</span><span class="note">Run ${esc(fmtDT(Date.now()))}</span>`;
+  $('#ttab tbody').innerHTML = T.map(t => `<tr><td><b>${t.id}</b></td><td>${esc(t.name)}</td><td>${esc(t.input)}</td><td>${esc(t.expect)}</td><td>${esc(t.actual)}</td><td><span class="tag ${t.pass ? 'pass' : 'fail'}">${t.pass ? 'Pass' : 'Fail'}</span></td></tr>`).join('');
+}
+$('#trun').onclick = runTests;
+$('#tcopy').onclick = () => copy(['ID\tScenario\tInput\tExpected\tActual\tResult', ...TR.map(t => [t.id, t.name, t.input, t.expect, t.actual, t.pass ? 'Pass' : 'Fail'].join('\t'))].join('\n').replace(/ /g, ' '));
+
+/* ---------- start ---------- */
+async function refreshAll() { await Promise.all([loadKits(), loadBusy(), loadMine(), loadAdmin()]).catch(() => { }); render(); }
+$('#refresh').onclick = refreshAll;
+setInterval(() => { if (!document.hidden && isAdmin() && !$('#v-admin').hidden && !$('#rp').innerHTML && !document.activeElement?.closest('form')) refreshAll(); }, 30000);
+$('#demo').hidden = api.live; $('#demoHint').hidden = api.live;
+$('#fd').value = nightOf(Date.now());
+route();
+(async () => {
+  await Promise.all([loadKits(), loadBusy()]).catch(() => { }); S.loaded = true;
+  api.onAuth(u => { if ((u?.id || null) !== (S.user?.id || null)) setUser(u); });
+  await setUser(await api.session());
+})();
+}

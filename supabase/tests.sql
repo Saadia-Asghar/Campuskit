@@ -1,0 +1,81 @@
+-- Database verification tests. Run in the Supabase SQL Editor AFTER schema.sql.
+-- Everything happens inside a transaction that is rolled back, so no data is left behind.
+-- Each test prints PASS or FAIL.
+begin;
+create temp table results (id text, scenario text, result text, detail text);
+grant all on results to authenticated;
+-- two test customers and one test admin
+insert into auth.users (id, email) values
+ ('00000000-0000-0000-0000-0000000000a1','test.customer1@example.com'),
+ ('00000000-0000-0000-0000-0000000000a2','test.customer2@example.com'),
+ ('00000000-0000-0000-0000-0000000000ad','test.admin@example.com');
+update public.profiles set is_admin = true where id = '00000000-0000-0000-0000-0000000000ad';
+insert into public.kits (id, name, contents, price, deposit, status) values
+ ('test-k1','Test Kit 1','{a,b}',500,1000,'available'),
+ ('test-k2','Test Kit 2','{a,b}',500,1000,'maintenance');
+
+create or replace function pg_temp.as_user(u text) returns void language sql as
+$$ select set_config('request.uid', u, true), set_config('request.jwt.claim.sub', u, true),
+          set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true) $$;
+create or replace function pg_temp.t(id text, scenario text, ok boolean, detail text) returns void language sql as
+$$ insert into results values (id, scenario, case when ok then 'PASS' else 'FAIL' end, detail) $$;
+
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+
+do $$
+declare r json; n date := (now() at time zone 'Asia/Karachi')::date + 3;
+  s timestamptz := (n + time '19:00') at time zone 'Asia/Karachi';
+begin
+  r := public.book_kit('test-k1', n, s, 3, 'Test group A', 'H-1');
+  perform pg_temp.t('DB-01','Successful booking', (r->>'ok')::boolean and r->'booking'->>'ref' like 'CK-%', r::text);
+  r := public.book_kit('test-k1', n, s + interval '1 hour', 2, 'Test group A', 'H-1');
+  perform pg_temp.t('DB-02','Double booking rejected', not (r->>'ok')::boolean and r->>'code' = 'clash', r::text);
+  r := public.book_kit('test-k1', n, s + interval '3 hours 15 minutes', 1, 'Test group A', 'H-1');
+  perform pg_temp.t('DB-03','15-minute gap rejected (30 needed)', r->>'code' = 'clash', r::text);
+  r := public.book_kit('test-k1', n, s + interval '3 hours 30 minutes', 1, 'Test group A', 'H-1');
+  perform pg_temp.t('DB-04','30-minute gap accepted', (r->>'ok')::boolean, r::text);
+  r := public.book_kit('test-k2', n, s, 2, 'Test group A', 'H-1');
+  perform pg_temp.t('DB-05','Kit in maintenance rejected', r->>'code' = 'maintenance', r::text);
+  r := public.book_kit('test-k1', n - 5, s - interval '5 days', 2, 'Test group A', 'H-1');
+  perform pg_temp.t('DB-06','Past start rejected', r->>'code' = 'past', r::text);
+  r := public.book_kit('test-k1', n, (n + 1 + time '03:00') at time zone 'Asia/Karachi', 2, 'Test group A', 'H-1');
+  perform pg_temp.t('DB-07','Ending after 4 am rejected', r->>'code' = 'hours', r::text);
+end $$;
+
+-- customer 2 cannot see customer 1's bookings, cannot insert directly, cannot make themselves admin
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a2');
+do $$
+declare c int; ok boolean := false;
+begin
+  select count(*) into c from public.bookings where kit_id = 'test-k1';
+  perform pg_temp.t('DB-08','Customers only see their own bookings', c = 0, c || ' visible');
+  begin
+    insert into public.bookings (ref, kit_id, group_name, night, start_at, end_at, hours)
+      values ('CK-HACK','test-k1','x', current_date, now() + interval '2 days', now() + interval '2 days 2 hours', 2);
+  exception when others then ok := true; end;
+  perform pg_temp.t('DB-09','Direct insert blocked (must use book_kit)', ok, '');
+  ok := false;
+  begin update public.profiles set is_admin = true where id = auth.uid(); exception when others then ok := true; end;
+  perform pg_temp.t('DB-10','Customer cannot make themselves admin', ok or not public.is_admin(), '');
+  select count(*) into c from public.kit_busy(now(), now() + interval '30 days') where kit_id = 'test-k1';
+  perform pg_temp.t('DB-11','Availability board shows busy slots without names', c = 2, c || ' busy slots');
+end $$;
+
+-- the exclusion constraint itself (even an admin writing directly cannot double-book)
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ad');
+do $$
+declare ok boolean := false; b public.bookings;
+begin
+  select * into b from public.bookings where kit_id = 'test-k1' order by start_at limit 1;
+  begin
+    reset role;
+    insert into public.bookings (ref, kit_id, group_name, night, start_at, end_at, hours)
+      values ('CK-RACE', 'test-k1', 'race', b.night, b.start_at + interval '30 minutes', b.end_at, 2);
+  exception when exclusion_violation then ok := true; end;
+  perform pg_temp.t('DB-12','Database constraint blocks simultaneous double booking', ok, '');
+end $$;
+
+reset role;
+select * from results order by id;
+rollback;
