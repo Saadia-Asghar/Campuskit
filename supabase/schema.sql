@@ -139,6 +139,11 @@ drop policy if exists "profiles read" on public.profiles;
 create policy "profiles read" on public.profiles for select using (id = auth.uid() or public.is_admin());
 drop policy if exists "profiles update own" on public.profiles;
 create policy "profiles update own" on public.profiles for update using (id = auth.uid() or public.is_admin());
+-- Table access for the website (row-level security above decides which rows)
+grant usage on schema public to anon, authenticated;
+grant select on public.kits, public.settings to anon;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
 -- customers may change their contact details but never is_admin
 revoke update on public.profiles from anon, authenticated;
 grant update (full_name, group_name, hostel, phone) on public.profiles to authenticated;

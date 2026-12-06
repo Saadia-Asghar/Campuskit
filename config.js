@@ -1,8 +1,5 @@
-// CampusKit settings.
-// Leave both values empty to run in demo mode (data stays in the browser).
-// To go live, paste the two values from Supabase > Project Settings > API.
-// The anon key is meant to be public: the database rules in supabase/schema.sql protect the data.
+// Public Supabase settings. The anon key is safe in the browser: every table is protected by Row Level Security.
 window.CAMPUSKIT_CONFIG = {
-  supabaseUrl: "",
-  supabaseAnonKey: ""
+  supabaseUrl: "https://mgpbpqkrrfoedunasdbs.supabase.co",
+  supabaseAnonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1ncGJwcWtycmZvZWR1bmFzZGJzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NjQ3ODAsImV4cCI6MjExMjE0MDc4MH0.MvnImLDi2_y-3t-5UH3HOVvADawQ3LvvUNG_UrePuqg"
 };
