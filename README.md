@@ -13,7 +13,7 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 - See and cancel their own upcoming bookings
 
 **Admins** (the Admin tab only appears for admin accounts)
-- Overview: new orders in the last 24 hours, tonight's handovers, kits out, overdue returns, revenue
+- Overview: new orders in the last 24 hours, tonight's handovers, kits out, overdue returns, revenue. New orders pop up live as customers book (Supabase Realtime).
 - Orders: mark picked up, check in returns item by item, record condition and deposit kept, cancel
 - Inventory: add and edit kits, prices and deposits; take a kit off the shelf for repair
 - Logs and metrics: confirmation rate, distinct groups, repeat groups, double bookings blocked, on-time and complete returns, revenue, contribution per rental, lead time; anonymised CSV download
@@ -36,10 +36,10 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 1. In Supabase open **Project Settings > API** and copy the **Project URL** and the **anon public** key.
 2. Paste them into [`config.js`](config.js). The anon key is meant to be public: the database rules protect the data.
 
-### 3. Put it online (GitHub Pages)
-1. On GitHub open this repository's **Settings > General > Danger zone > Change visibility** and make it public. (Free GitHub accounts can only publish public repositories. With GitHub Pro or the Student Pack, you can keep it private.)
-2. Open **Settings > Pages**, choose **Deploy from a branch**, branch **main**, folder **/ (root)**, and save.
-3. After a minute the site is live at `https://<your-github-username>.github.io/campuskit/`.
+### 3. Put it online (Vercel)
+1. Sign in at [vercel.com](https://vercel.com) with your GitHub account.
+2. Choose **Add New > Project**, import the **Campuskit** repository and press **Deploy**. There's nothing to configure: it is a static site.
+3. Vercel gives you an address such as `https://campuskit.vercel.app`. Every push to the repository redeploys it automatically.
 4. Back in Supabase, open **Authentication > URL Configuration** and set **Site URL** to that address.
 
 ### 4. Make yourself admin
@@ -50,7 +50,7 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
    ```
 3. Sign out and in again. The **Admin** tab appears.
 
-Then set your real kit prices and deposits in **Admin > Inventory**. The starter kits and prices are samples.
+The starter kit is the Hostel Game Night Kit at PKR 750 (UNO, Monopoly, Monopoly Deal, Ludo, Jenga). Add more kits or change prices in **Admin > Inventory**.
 
 ## Demo mode
 Leave `config.js` empty and open `index.html`. Any email and password signs in. Use `admin@campuskit.demo` to see the admin dashboard. Data stays in that browser only.

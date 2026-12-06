@@ -141,9 +141,11 @@ $$;
 
 -- The one way to create a booking. Checks every rule, then the exclusion constraint
 -- stops two people taking the same slot even if they press Book at the same moment.
+drop function if exists public.book_kit(text,date,timestamptz,int,text,text,text,boolean);
 create or replace function public.book_kit(
   p_kit text, p_night date, p_start timestamptz, p_hours int,
-  p_group text, p_hostel text default null, p_phone text default null, p_practice boolean default false)
+  p_group text, p_hostel text default null, p_phone text default null, p_practice boolean default false,
+  p_notes text default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare
   k public.kits; uid uuid := auth.uid(); v_end timestamptz; ns timestamptz; c_start timestamptz; c_end timestamptz; r text; b public.bookings;
@@ -174,8 +176,8 @@ begin
     r := 'CK-';
     for i in 1..4 loop r := r || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1); end loop;
     begin
-      insert into public.bookings (ref, user_id, kit_id, group_name, hostel, phone, night, start_at, end_at, hours, price, deposit, practice)
-        values (r, uid, p_kit, trim(p_group), nullif(trim(p_hostel), ''), nullif(trim(p_phone), ''), p_night, p_start, v_end, p_hours, k.price, k.deposit, p_practice)
+      insert into public.bookings (ref, user_id, kit_id, group_name, hostel, phone, night, start_at, end_at, hours, price, deposit, practice, notes)
+        values (r, uid, p_kit, trim(p_group), nullif(trim(p_hostel), ''), nullif(trim(p_phone), ''), p_night, p_start, v_end, p_hours, k.price, k.deposit, p_practice, nullif(left(trim(p_notes), 500), ''))
         returning * into b;
       return json_build_object('ok', true, 'booking', row_to_json(b));
     exception
@@ -198,16 +200,21 @@ begin
   return json_build_object('ok', found);
 end $$;
 
-revoke all on function public.book_kit(text,date,timestamptz,int,text,text,text,boolean) from public, anon;
-grant execute on function public.book_kit(text,date,timestamptz,int,text,text,text,boolean) to authenticated;
+revoke all on function public.book_kit(text,date,timestamptz,int,text,text,text,boolean,text) from public, anon;
+grant execute on function public.book_kit(text,date,timestamptz,int,text,text,text,boolean,text) to authenticated;
 revoke all on function public.cancel_my_booking(uuid) from public, anon;
 grant execute on function public.cancel_my_booking(uuid) to authenticated;
 grant execute on function public.kit_busy(timestamptz,timestamptz) to anon, authenticated;
 
--- Starter kits (sample prices: change them in the admin dashboard)
+-- Real-time: admins see new orders instantly, customers see their own bookings change
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.bookings; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.kits; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+-- Starter kit (add more kits, or change the price, in Admin > Inventory)
 insert into public.kits (id, name, contents, price, deposit, sort) values
- ('party-a','Party Night Kit A', array['Uno deck','Jenga set','Pictionary cards','2 playing-card decks','Score pad and pens'], 500, 1000, 1),
- ('party-b','Party Night Kit B', array['Uno deck','Jenga set','Pictionary cards','2 playing-card decks','Score pad and pens'], 500, 1000, 2),
- ('strategy','Strategy Kit', array['Chess set','Scrabble','Catan','Sand timer'], 600, 1500, 3),
- ('classic','Classic Kit', array['Ludo board','Monopoly','Snakes and ladders','Dice set'], 400, 800, 4)
+ ('night-kit-1','Hostel Game Night Kit', array['UNO','Monopoly','Monopoly Deal','Ludo','Jenga'], 750, 0, 1)
 on conflict (id) do nothing;

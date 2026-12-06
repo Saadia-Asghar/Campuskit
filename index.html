@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CampusKit · Game-night kits at GIKI</title>
+<title>CampusKit · Game night, sorted</title>
 <meta name="description" content="Book board-game and game-night kits for your GIKI hostel group. Game nights. Society stalls. Sorted.">
 <meta name="theme-color" content="#14112b">
 <link rel="icon" href="assets/profile.png">
@@ -180,10 +180,11 @@ pre,.scroll{overflow-x:auto}
 <section id="v-home">
   <div class="band"><div class="wrap hero">
     <div>
-      <h1>campus<b>kit</b></h1>
-      <p class="lead">Game nights. Society stalls. Sorted. Book a ready-packed game kit for your hostel group, pick it up, play, bring it back.</p>
+      <div class="chips" style="margin:0 0 18px"><span class="chip">GIKI · Hostel pilot</span><span class="chip c">Advance requests</span></div>
+      <h1>Game night, <b>sorted.</b></h1>
+      <p class="lead">One kit for your group's next hostel game night. Pick an evening, tell us what you want to play, and collect it on campus.</p>
       <div class="row" style="margin-top:24px"><a class="btn" href="#book">Book a kit</a><a class="btn alt" href="#kitlist">See the kits</a></div>
-      <div class="chips"><span class="chip c">@campuskit.giki</span><span class="chip">Made at GIKI, Topi</span></div>
+      <div class="chips"><span class="chip">@campuskit.giki</span><span class="chip">Made at GIKI, Topi</span></div>
     </div>
     <div class="mark"><svg viewBox="0 0 120 120" role="img" aria-label="CampusKit logo: a game box with its lid popping open"><use href="#mark"/></svg></div>
   </div></div>
@@ -191,8 +192,8 @@ pre,.scroll{overflow-x:auto}
     <h2>How it works</h2><p class="sub">Three steps, no group chat chaos.</p>
     <div class="steps">
       <div class="step"><b>1</b><h3>Pick a kit and a time</h3><p class="note" style="font-size:15px;margin:0">The live board shows which kits are free tonight, 2 pm to 4 am.</p></div>
-      <div class="step"><b>2</b><h3>Get your booking code</h3><p class="note" style="font-size:15px;margin:0">Confirmed instantly. Show the CK code at pickup and pay the rental plus a refundable deposit.</p></div>
-      <div class="step"><b>3</b><h3>Play, then return</h3><p class="note" style="font-size:15px;margin:0">Bring the kit back complete and on time and your full deposit comes back.</p></div>
+      <div class="step"><b>2</b><h3>Get your booking code</h3><p class="note" style="font-size:15px;margin:0">Confirmed instantly, no payment due now. Show the CK code at campus pickup and pay then.</p></div>
+      <div class="step"><b>3</b><h3>Play, then return</h3><p class="note" style="font-size:15px;margin:0">Your group sorts the venue. Bring the kit back complete and on time for the next group.</p></div>
     </div>
   </div></div>
   <div class="band" id="kitlist"><div class="wrap">
@@ -233,10 +234,11 @@ pre,.scroll{overflow-x:auto}
       <div class="grid2"><div><label for="fd">Night of</label><input type="date" id="fd"></div><div><label for="ft">Start time</label><input type="time" id="ft" value="19:00" step="1800"></div></div>
       <div class="grid2"><div><label for="fh">Hours</label><select id="fh"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div><div><label for="fo">Hostel</label><input id="fo" placeholder="e.g. H-7"></div></div>
       <div class="grid2"><div><label for="fg">Group name</label><input id="fg" placeholder="e.g. Wing B game night"></div><div><label for="fp">WhatsApp number</label><input id="fp" type="tel" placeholder="03xx xxxxxxx"></div></div>
+      <div><label for="fn">What do you want to play? (optional)</label><input id="fn" placeholder="e.g. UNO and Monopoly Deal" maxlength="200"></div>
       <label class="row" id="practiceRow" hidden><input type="checkbox" id="fx"> Practice booking (admin only, kept out of the logs)</label>
       <div class="check" id="live" aria-live="polite">Choose a kit and a time.</div>
       <button class="btn" type="submit" id="confirm">Confirm booking</button>
-      <p class="note" style="margin:0">After-midnight start times count as part of that night. Each kit needs 30 minutes between bookings for checking.</p>
+      <p class="note" style="margin:0">No payment is due now: you pay at pickup. After-midnight start times count as part of that night, and each kit needs 30 minutes between bookings for checking.</p>
     </form>
     <div id="result" aria-live="polite"><div class="empty"><svg viewBox="0 0 120 120" aria-hidden="true"><use href="#kitto"/></svg>Your booking code appears here.</div></div>
   </div>
@@ -274,7 +276,7 @@ pre,.scroll{overflow-x:auto}
       <h3 id="kft">Add a kit</h3>
       <div><label for="kn">Kit name</label><input id="kn"></div>
       <div><label for="kc">Contents, one item per line</label><textarea id="kc" rows="4"></textarea></div>
-      <div class="grid2"><div><label for="kp">Price per booking (PKR)</label><input id="kp" type="number" min="0" step="50" value="500"></div><div><label for="kd">Deposit (PKR)</label><input id="kd" type="number" min="0" step="50" value="1000"></div></div>
+      <div class="grid2"><div><label for="kp">Price per night (PKR)</label><input id="kp" type="number" min="0" step="50" value="750"></div><div><label for="kd">Deposit (PKR, 0 for none)</label><input id="kd" type="number" min="0" step="50" value="0"></div></div>
       <div class="row"><button class="btn" type="submit" id="ks">Add kit</button><button class="btn alt" type="button" id="kx" hidden>Cancel edit</button></div>
     </form>
   </div>
