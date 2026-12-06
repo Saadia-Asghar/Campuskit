@@ -145,6 +145,25 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .items label{display:flex;gap:10px;align-items:center;font-weight:400;min-height:36px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;max-width:min(92vw,520px);z-index:9;font-weight:600}
 pre,.scroll{overflow-x:auto}
+/* build your own kit */
+.builder{background:var(--panel);border:1.5px solid var(--coral);border-radius:20px;padding:16px;display:grid;gap:12px}
+.builder .bh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.builder .bh b{font:800 19px Archivo,sans-serif}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,128px),1fr));gap:8px}
+.gtile{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:14px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:grab;font-size:15px;font-weight:700;min-height:64px;touch-action:manipulation}
+.gtile small{font-weight:500;font-size:12px;color:var(--mute)}.gtile .gp{color:var(--lime);font-size:13px}
+.gtile:hover{border-color:var(--lime)}.gtile.in{opacity:.45;border-style:dashed;cursor:pointer}.gtile.gone{opacity:.4;cursor:not-allowed;text-decoration:line-through}
+.gtile.dragging{opacity:.3}
+.box{position:relative;border:2.5px dashed var(--line);border-radius:18px;padding:14px 14px 14px 96px;min-height:118px;background:rgba(232,255,58,.04);transition:border-color .15s,background .15s}
+.box>svg{position:absolute;left:10px;top:14px;width:76px;height:auto}
+.box.over{border-color:var(--lime);background:rgba(232,255,58,.12)}.box.over>svg{transform:translateY(-4px) rotate(-4deg)}
+.bitems{display:flex;flex-wrap:wrap;gap:6px;min-height:36px;align-content:flex-start}
+.bchip{display:inline-flex;align-items:center;gap:6px;background:var(--lime);color:var(--bg);font-weight:700;font-size:14px;border-radius:99px;padding:4px 4px 4px 12px;cursor:grab}
+.bchip.bad{background:var(--coral)}
+.bchip button{border:0;background:rgba(20,17,43,.15);color:inherit;width:26px;height:26px;border-radius:50%;cursor:pointer;font-weight:900;line-height:1}
+.btotal{margin-top:10px;font:800 20px Archivo,sans-serif}.btotal small{font:500 13px "Instrument Sans";color:var(--mute)}
+.minishelf{display:flex;flex-wrap:wrap;gap:6px}.minishelf span{border:1px solid var(--line);border-radius:99px;padding:2px 10px;font-size:13px;color:var(--mute)}.minishelf b{color:var(--lime);font-weight:600}
+@media(max-width:600px){.box{padding-left:14px;padding-top:80px}.box>svg{left:50%;transform:translateX(-50%);width:60px}}
 @media(max-width:820px){.hero,.bookgrid{grid-template-columns:minmax(0,1fr)}.hero .mark{max-width:260px;order:-1}}
 @media(max-width:600px){.lane{grid-template-columns:minmax(0,1fr);gap:4px}.ticks{margin-left:0}.ticks span:nth-child(even){display:none}.wm{font-size:22px}.links a{padding:6px 10px;font-size:15px}
  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
@@ -237,6 +256,11 @@ pre,.scroll{overflow-x:auto}
     <form class="stack-f" id="bf" novalidate>
       <h2>Book a kit</h2>
       <div><label for="fk">Kit</label><select id="fk"></select></div>
+      <div class="builder" id="builder" hidden>
+        <div class="bh"><b>Build your box</b><span class="note">Drag games into the box, or tap them. Availability is for the time you pick.</span></div>
+        <div class="shelf" id="shelf" aria-label="Game shelf"></div>
+        <div class="box" id="box" aria-label="Your box"><svg viewBox="0 0 120 120" aria-hidden="true"><use href="#kitto"/></svg><div class="bitems" id="bitems"></div><div class="btotal" id="btotal"></div></div>
+      </div>
       <div class="grid2"><div><label for="fd">Night of</label><input type="date" id="fd"></div><div><label for="ft">Start time</label><input type="time" id="ft" value="19:00" step="1800"></div></div>
       <div class="grid2"><div><label for="fh">Hours</label><select id="fh"></select></div><div><label for="fo">Hostel</label><input id="fo" placeholder="e.g. H-7"></div></div>
       <div class="grid2"><div><label for="fg">Group name</label><input id="fg" placeholder="e.g. Wing B game night"></div><div><label for="fp">WhatsApp number</label><input id="fp" type="tel" placeholder="03xx xxxxxxx"></div></div>
@@ -266,7 +290,7 @@ pre,.scroll{overflow-x:auto}
 <!-- ADMIN -->
 <section id="v-admin" class="band" hidden><div class="wrap">
   <div class="boardhead"><div><h2>Admin dashboard</h2><p class="sub" style="margin:0" id="refreshed"></p></div><button class="btn alt sm" id="refresh">Refresh</button></div>
-  <nav class="atabs" id="atabs"><a href="#admin">Overview</a><a href="#orders">Orders</a><a href="#inventory">Kits</a><a href="#customers">Customers</a><a href="#monitor">Monitoring</a><a href="#logs">Logs and metrics</a><a href="#settings">Settings</a><a href="#tests">Test cases</a></nav>
+  <nav class="atabs" id="atabs"><a href="#admin">Overview</a><a href="#orders">Orders</a><a href="#inventory">Kits and games</a><a href="#customers">Customers</a><a href="#monitor">Monitoring</a><a href="#logs">Logs and metrics</a><a href="#settings">Settings</a><a href="#tests">Test cases</a></nav>
   <div id="a-admin">
     <div class="tiles" id="otiles"></div>
     <h3>Today's handovers</h3><div id="today-list"></div>
@@ -286,6 +310,15 @@ pre,.scroll{overflow-x:auto}
       <div class="grid2"><div><label for="kp">Price per night (PKR)</label><input id="kp" type="number" min="0" step="50" value="750"></div><div><label for="kd">Deposit (PKR, 0 for none)</label><input id="kd" type="number" min="0" step="50" value="0"></div></div>
       <label class="row"><input type="checkbox" id="kact" checked> Show this kit to customers</label>
       <div class="row"><button class="btn" type="submit" id="ks">Add kit</button><button class="btn alt" type="button" id="kx" hidden>Cancel edit</button></div>
+    </form>
+    <h2 style="margin-top:44px">Game shelf</h2><p class="sub">The games customers can drag into a <b>Build your own kit</b>. Copies is how many of each game you own: that many groups can have it at the same time.</p>
+    <div id="glist"></div>
+    <form class="panel stack-f" id="gf" style="margin-top:20px;max-width:640px" novalidate>
+      <h3 id="gft">Add a game</h3>
+      <div><label for="gn">Game name</label><input id="gn" placeholder="e.g. Codenames"></div>
+      <div class="grid2"><div><label for="gp">Price per night (PKR)</label><input id="gp" type="number" min="0" step="10" value="100"></div><div><label for="gs">Copies you own</label><input id="gs" type="number" min="0" max="50" value="1"></div></div>
+      <label class="row"><input type="checkbox" id="gact" checked> Show this game on the shelf</label>
+      <div class="row"><button class="btn" type="submit" id="gsave">Add game</button><button class="btn alt" type="button" id="gx" hidden>Cancel edit</button></div>
     </form>
   </div>
   <div id="a-customers" hidden>
@@ -318,7 +351,7 @@ pre,.scroll{overflow-x:auto}
     <div class="scroll"><table class="stack" id="atab"><thead><tr><th>When</th><th>Group</th><th>Kit</th><th>Requested</th><th>Reason</th></tr></thead><tbody></tbody></table></div>
   </div>
   <div id="a-tests" hidden>
-    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">These run the site's booking and return rules on a separate test copy, so real orders are never touched. The database has its own 19 tests in supabase/tests.sql.</p><div class="row"><button class="btn" id="trun">Run all tests</button><button class="btn alt" id="tcopy">Copy results</button></div></div>
+    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">These run the site's booking and return rules on a separate test copy, so real orders are never touched. The database has its own 24 tests in supabase/tests.sql.</p><div class="row"><button class="btn" id="trun">Run all tests</button><button class="btn alt" id="tcopy">Copy results</button></div></div>
     <div id="tsum" class="row" style="margin:8px 0 16px;font-size:18px;font-weight:600"></div>
     <div class="scroll"><table class="stack" id="ttab"><thead><tr><th>ID</th><th>Scenario</th><th>Input</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody></tbody></table></div>
   </div>

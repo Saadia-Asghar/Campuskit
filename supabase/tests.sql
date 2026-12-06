@@ -1,6 +1,6 @@
 -- Database verification tests. Run in the Supabase SQL Editor AFTER schema.sql.
 -- Everything happens inside a transaction that is rolled back, so no data is left behind.
--- Each of the 19 tests prints PASS or FAIL.
+-- Each of the 24 tests prints PASS or FAIL.
 begin;
 create temp table results (id text, scenario text, result text, detail text);
 grant all on results to authenticated;
@@ -14,6 +14,8 @@ insert into public.kits (id, name, contents, price, deposit, status) values
  ('test-k1','Test Kit 1','{a,b}',500,1000,'available'),
  ('test-k2','Test Kit 2','{a,b}',500,1000,'maintenance');
 insert into public.kits (id, name, contents, price, deposit, status, active) values ('test-k3','Hidden Kit','{a}',500,0,'available',false);
+insert into public.kits (id, name, price, deposit, custom) values ('test-byo','Test build your own',50,0,true);
+insert into public.games (id, name, price, stock, active) values ('tg-a','Game A',100,1,true), ('tg-b','Game B',200,2,true), ('tg-x','Hidden game',100,1,false);
 
 create or replace function pg_temp.as_user(u text) returns void language sql as
 $$ select set_config('request.uid', u, true), set_config('request.jwt.claim.sub', u, true),
@@ -106,6 +108,24 @@ begin
   perform pg_temp.t('DB-19','Admins can promote another account', (r->>'ok')::boolean, r::text);
 end $$;
 
+reset role;
+-- build your own kit
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$
+declare r json; n date := (now() at time zone 'Asia/Karachi')::date + 5; s timestamptz := (n + time '19:00') at time zone 'Asia/Karachi'; c int;
+begin
+  r := public.book_kit('test-byo', n, s, 2, 'Test group A', p_items => array['tg-a','tg-b']);
+  perform pg_temp.t('DB-20','Build-your-own booking prices the games picked (50 + 100 + 200)', (r->>'ok')::boolean and (r->'booking'->>'price')::int = 350, r::text);
+  r := public.book_kit('test-byo', n, s + interval '1 hour', 2, 'Test group A', p_items => array['tg-b']);
+  perform pg_temp.t('DB-21','A game with 2 copies can go to two groups at once', (r->>'ok')::boolean, r::text);
+  r := public.book_kit('test-byo', n, s + interval '1 hour', 2, 'Test group A', p_items => array['tg-a']);
+  perform pg_temp.t('DB-22','The last copy of a game cannot be booked twice', r->>'code' = 'game_busy' and r->>'game' = 'Game A', r::text);
+  r := public.book_kit('test-byo', n, s, 2, 'Test group A', p_items => array[]::text[]);
+  perform pg_temp.t('DB-23','An empty box is rejected', r->>'code' = 'no_items', r::text);
+  r := public.book_kit('test-byo', n, s + interval '6 hours', 1, 'Test group A', p_items => array['tg-x']);
+  perform pg_temp.t('DB-24','Hidden games cannot be picked', r->>'code' = 'no_game', r::text);
+end $$;
 reset role;
 select * from results order by id;
 rollback;

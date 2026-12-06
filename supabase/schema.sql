@@ -86,6 +86,28 @@ alter table public.settings add column if not exists open_hour int not null defa
 alter table public.settings add column if not exists close_hour int not null default 4 check (close_hour between 0 and 23);
 alter table public.settings add column if not exists max_hours int not null default 6 check (max_hours between 1 and 12);
 
+-- Build your own kit: customers drag loose games into a box. Each game has its own stock,
+-- so the one-booking-per-kit rule applies to fixed kits only.
+alter table public.kits add column if not exists custom boolean not null default false;
+alter table public.bookings add column if not exists custom boolean not null default false;
+alter table public.bookings add column if not exists items text[];
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'no_double_booking' and pg_get_constraintdef(oid) like '%custom%') then
+    alter table public.bookings drop constraint if exists no_double_booking;
+    alter table public.bookings add constraint no_double_booking exclude using gist (kit_id with =, public.ck_block(start_at, end_at) with &&)
+      where (status in ('confirmed','out') and not custom);
+  end if;
+end $$;
+create table if not exists public.games (
+  id text primary key,
+  name text not null,
+  price int not null default 0 check (price >= 0),
+  stock int not null default 1 check (stock between 0 and 50),
+  active boolean not null default true,
+  sort int not null default 0,
+  created_at timestamptz not null default now()
+);
+
 -- Monitoring: every booking and kit change is recorded here by triggers
 create table if not exists public.events (
   id bigint generated always as identity primary key,
@@ -134,6 +156,7 @@ alter table public.kits enable row level security;
 alter table public.bookings enable row level security;
 alter table public.attempts enable row level security;
 alter table public.settings enable row level security;
+alter table public.games enable row level security;
 
 drop policy if exists "profiles read" on public.profiles;
 create policy "profiles read" on public.profiles for select using (id = auth.uid() or public.is_admin());
@@ -141,7 +164,7 @@ drop policy if exists "profiles update own" on public.profiles;
 create policy "profiles update own" on public.profiles for update using (id = auth.uid() or public.is_admin());
 -- Table access for the website (row-level security above decides which rows)
 grant usage on schema public to anon, authenticated;
-grant select on public.kits, public.settings to anon;
+grant select on public.kits, public.settings, public.games to anon;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 -- customers may change their contact details but never is_admin
@@ -152,6 +175,11 @@ drop policy if exists "kits read" on public.kits;
 create policy "kits read" on public.kits for select using (true);
 drop policy if exists "kits admin write" on public.kits;
 create policy "kits admin write" on public.kits for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "games read" on public.games;
+create policy "games read" on public.games for select using (true);
+drop policy if exists "games admin write" on public.games;
+create policy "games admin write" on public.games for all using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "bookings read" on public.bookings;
 create policy "bookings read" on public.bookings for select using (user_id = auth.uid() or public.is_admin());
@@ -182,7 +210,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
     insert into public.events (type, booking_id, ref, kit_id, detail)
-      values ('created', new.id, new.ref, new.kit_id, jsonb_build_object('night', new.night, 'start_at', new.start_at, 'group', new.group_name, 'practice', new.practice));
+      values ('created', new.id, new.ref, new.kit_id, jsonb_build_object('night', new.night, 'start_at', new.start_at, 'group', new.group_name, 'practice', new.practice, 'items', new.items));
   elsif new.status is distinct from old.status then
     insert into public.events (type, booking_id, ref, kit_id, detail)
       values (case new.status when 'out' then 'picked_up' when 'returned' then 'returned' when 'cancelled' then 'cancelled' else new.status end,
@@ -204,6 +232,17 @@ begin
 end $$;
 drop trigger if exists kit_events on public.kits;
 create trigger kit_events after insert or update on public.kits for each row execute function public.log_kit_event();
+
+create or replace function public.log_game_event() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.events (type, detail)
+    values (case when tg_op = 'INSERT' then 'game_added' when new.active <> old.active then case when new.active then 'game_shown' else 'game_hidden' end else 'game_edited' end,
+            jsonb_build_object('name', new.name, 'price', new.price, 'stock', new.stock));
+  return new;
+end $$;
+drop trigger if exists game_events on public.games;
+create trigger game_events after insert or update on public.games for each row execute function public.log_game_event();
 
 -- Admins promote or demote other accounts (never themselves, so nobody locks the shop)
 create or replace function public.set_admin(p_user uuid, p_flag boolean) returns json
@@ -227,20 +266,30 @@ create or replace function public.kit_busy(p_from timestamptz, p_to timestamptz)
 returns table (kit_id text, start_at timestamptz, end_at timestamptz, status text)
 language sql stable security definer set search_path = public as $$
   select b.kit_id, b.start_at, b.end_at, b.status from public.bookings b
-  where b.status in ('confirmed','out') and b.end_at > p_from and b.start_at < p_to
+  where b.status in ('confirmed','out') and not b.custom and b.end_at > p_from and b.start_at < p_to
+$$;
+
+-- Which loose games are out when (for the build-your-own shelf; no names, no refs)
+create or replace function public.game_busy(p_from timestamptz, p_to timestamptz)
+returns table (game_id text, start_at timestamptz, end_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select g, b.start_at, b.end_at from public.bookings b, unnest(b.items) g
+  where b.custom and b.status in ('confirmed','out') and b.end_at > p_from and b.start_at < p_to
 $$;
 
 -- The one way to create a booking. Checks every rule, then the exclusion constraint
 -- stops two people taking the same slot even if they press Book at the same moment.
 drop function if exists public.book_kit(text,date,timestamptz,int,text,text,text,boolean);
+drop function if exists public.book_kit(text,date,timestamptz,int,text,text,text,boolean,text);
 create or replace function public.book_kit(
   p_kit text, p_night date, p_start timestamptz, p_hours int,
   p_group text, p_hostel text default null, p_phone text default null, p_practice boolean default false,
-  p_notes text default null)
+  p_notes text default null, p_items text[] default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare
   k public.kits; uid uuid := auth.uid(); v_end timestamptz; ns timestamptz; c_start timestamptz; c_end timestamptz; r text; b public.bookings;
   alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; i int; code text := null; st public.settings; span int;
+  v_items text[]; v_price int; v_game text; g public.games; n int;
 begin
   select * into st from public.settings where id = 1;
   span := ((coalesce(st.close_hour, 4) - coalesce(st.open_hour, 14) + 24) % 24);
@@ -254,24 +303,42 @@ begin
   if p_start < now() - interval '5 minutes' then code := 'past';
   elsif p_hours is null or p_hours < 1 or p_hours > coalesce(st.max_hours, 6) or p_start < ns or v_end > ns + make_interval(hours => span) then code := 'hours';
   elsif k.status = 'maintenance' then code := 'maintenance';
+  elsif k.custom then
+    select array_agg(distinct x order by x) into v_items from unnest(coalesce(p_items, '{}')) x where coalesce(trim(x), '') <> '';
+    select count(*), coalesce(sum(price), 0) into n, v_price from public.games where id = any(coalesce(v_items, '{}')) and active;
+    if v_items is null then code := 'no_items';
+    elsif array_length(v_items, 1) > 12 then code := 'too_many';
+    elsif n <> array_length(v_items, 1) then code := 'no_game';
+    else
+      -- lock each game in a fixed order so two people grabbing the last copy cannot both get it
+      for g in select * from public.games where id = any(v_items) order by id loop
+        perform pg_advisory_xact_lock(hashtext('campuskit-game:' || g.id));
+        select count(*) into n from public.bookings x
+          where x.custom and x.status in ('confirmed','out') and g.id = any(x.items)
+            and public.ck_block(x.start_at, x.end_at) && public.ck_block(p_start, v_end);
+        if n >= g.stock then code := 'game_busy'; v_game := g.name; exit; end if;
+      end loop;
+      v_price := k.price + v_price;
+    end if;
   else
     select x.start_at, x.end_at into c_start, c_end from public.bookings x
-      where x.kit_id = p_kit and x.status in ('confirmed','out')
+      where x.kit_id = p_kit and x.status in ('confirmed','out') and not x.custom
         and public.ck_block(x.start_at, x.end_at) && public.ck_block(p_start, v_end) limit 1;
     if found then code := 'clash'; end if;
   end if;
   if code is not null then
     insert into public.attempts (user_id, kit_id, night, start_at, hours, code, practice)
       values (uid, p_kit, p_night, p_start, p_hours, code, p_practice);
-    return json_build_object('ok', false, 'code', code, 'clash_start', c_start, 'clash_end', c_end);
+    return json_build_object('ok', false, 'code', code, 'clash_start', c_start, 'clash_end', c_end, 'game', v_game);
   end if;
   if coalesce(trim(p_group), '') = '' then return json_build_object('ok', false, 'code', 'no_group'); end if;
   for attempt in 1..8 loop
     r := 'CK-';
     for i in 1..4 loop r := r || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1); end loop;
     begin
-      insert into public.bookings (ref, user_id, kit_id, group_name, hostel, phone, night, start_at, end_at, hours, price, deposit, practice, notes)
-        values (r, uid, p_kit, trim(p_group), nullif(trim(p_hostel), ''), nullif(trim(p_phone), ''), p_night, p_start, v_end, p_hours, k.price, k.deposit, p_practice, nullif(left(trim(p_notes), 500), ''))
+      insert into public.bookings (ref, user_id, kit_id, group_name, hostel, phone, night, start_at, end_at, hours, price, deposit, practice, notes, custom, items)
+        values (r, uid, p_kit, trim(p_group), nullif(trim(p_hostel), ''), nullif(trim(p_phone), ''), p_night, p_start, v_end, p_hours,
+                case when k.custom then v_price else k.price end, k.deposit, p_practice, nullif(left(trim(p_notes), 500), ''), k.custom, case when k.custom then v_items end)
         returning * into b;
       return json_build_object('ok', true, 'booking', row_to_json(b));
     exception
@@ -294,11 +361,12 @@ begin
   return json_build_object('ok', found);
 end $$;
 
-revoke all on function public.book_kit(text,date,timestamptz,int,text,text,text,boolean,text) from public, anon;
-grant execute on function public.book_kit(text,date,timestamptz,int,text,text,text,boolean,text) to authenticated;
+revoke all on function public.book_kit(text,date,timestamptz,int,text,text,text,boolean,text,text[]) from public, anon;
+grant execute on function public.book_kit(text,date,timestamptz,int,text,text,text,boolean,text,text[]) to authenticated;
 revoke all on function public.cancel_my_booking(uuid) from public, anon;
 grant execute on function public.cancel_my_booking(uuid) to authenticated;
 grant execute on function public.kit_busy(timestamptz,timestamptz) to anon, authenticated;
+grant execute on function public.game_busy(timestamptz,timestamptz) to anon, authenticated;
 
 -- Real-time: admins see new orders instantly, customers see their own bookings change
 do $$ begin
@@ -306,10 +374,20 @@ do $$ begin
     begin alter publication supabase_realtime add table public.bookings; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.kits; exception when duplicate_object then null; end;
     begin alter publication supabase_realtime add table public.events; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.games; exception when duplicate_object then null; end;
   end if;
 end $$;
 
 -- Starter kit (add more kits, or change the price, in Admin > Inventory)
 insert into public.kits (id, name, description, contents, price, deposit, sort) values
  ('night-kit-1','Hostel Game Night Kit', 'One-night rental for your group''s hostel game night. You sort the venue, we bring the games.', array['UNO','Monopoly','Monopoly Deal','Ludo','Jenga'], 750, 0, 1)
+on conflict (id) do nothing;
+
+-- Build your own kit and the game shelf (prices add up to PKR 750 for the five classics; change them in Admin > Kits)
+insert into public.kits (id, name, description, contents, price, deposit, sort, custom) values
+ ('build-your-own','Build your own kit', 'Drag the games you want into the box. You pay for what you pick.', '{}', 0, 0, 0, true)
+on conflict (id) do nothing;
+insert into public.games (id, name, price, stock, sort) values
+ ('uno','UNO',100,2,1), ('monopoly','Monopoly',250,1,2), ('monopoly-deal','Monopoly Deal',100,1,3), ('ludo','Ludo',100,2,4), ('jenga','Jenga',200,1,5),
+ ('scrabble','Scrabble',200,1,6), ('chess','Chess',100,2,7), ('cards','Playing cards',50,3,8), ('taboo','Taboo',150,1,9), ('pictionary','Pictionary',150,1,10)
 on conflict (id) do nothing;
