@@ -147,6 +147,8 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .items label{display:flex;gap:10px;align-items:center;font-weight:400;min-height:36px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;max-width:min(92vw,520px);z-index:9;font-weight:600}
 pre,.scroll{overflow-x:auto}
+.selbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--panel2);border:1.5px solid var(--mint);border-radius:16px;padding:10px 14px}.selbar b{color:var(--mint)}
+td.sel,th.sel{width:36px}
 .wlgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,48px);align-items:start}
 .pitch{position:sticky;top:90px}
 .pricecard{display:flex;align-items:center;gap:16px;background:var(--lime);color:var(--bg);border-radius:22px;padding:16px 20px;margin:20px 0 16px}
@@ -405,6 +407,8 @@ pre,.scroll{overflow-x:auto}
       <div class="grid2"><div><label for="msgLink">Link to send</label><input id="msgLink"></div><div><label for="wlShow">Show</label><select id="wlShow"><option value="all">Everyone</option><option value="todo">Not messaged yet</option><option value="done">Already messaged</option></select></div></div>
       <div><label for="msgText">Message</label><textarea id="msgText" rows="3" maxlength="900"></textarea></div>
       <div class="row"><button class="btn sm" type="button" id="msgNext">Message next person</button><button class="btn alt sm" type="button" id="copyNums">Copy all numbers</button><button class="btn alt sm" type="button" id="copyMsg">Copy message</button><button class="btn alt sm" type="button" id="wlContacts">Download contact sheet (CSV)</button><span class="note" id="msgCount"></span></div>
+      <div class="selbar" id="selbar" hidden><b id="selN"></b><button class="btn sm" type="button" id="selNext">Send to selected</button><button class="btn alt sm" type="button" id="selCopy">Copy their numbers and the message</button><button class="btn alt sm" type="button" id="selMark">Mark selected as messaged</button><button class="linkbtn" type="button" id="selClear">Clear selection</button></div>
+      <p class="note" style="margin:0">Tick people in the table below to send them one message together. WhatsApp only lets a website open one chat at a time, so <b>Send to selected</b> opens each person's chat in turn with the message ready: press send in WhatsApp, come back, and tap again for the next one. To send truly once, use <b>Copy their numbers and the message</b> and paste them into a WhatsApp broadcast list.</p>
     </form>
     <h3>Waitlist</h3><div id="wllist"></div>
     <h3 style="margin-top:28px">Feedback</h3><div id="fblist"></div>
@@ -449,6 +453,6 @@ pre,.scroll{overflow-x:auto}
 
 <script src="config.js?v=4"></script>
 <script src="vendor/supabase.js"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

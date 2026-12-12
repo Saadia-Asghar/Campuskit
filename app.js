@@ -562,8 +562,9 @@ function renderWaitlist() {
     .map(([c, v, l]) => `<div class="tile ${c}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
   const booked = groups.size, d = booked >= 6 && acc >= 6 ? ['Persevere', 'var(--mint)', 'At least 6 groups booked and at least 6 accept PKR 750. Also check M4 and M5 are met.'] : booked < 3 ? ['Stop (so far)', 'var(--bad)', 'Fewer than 3 groups have booked.'] : ['Pivot (so far)', 'var(--coral)', '3 to 5 groups booked, or fewer than 6 accept PKR 750.'];
   $('#decision').innerHTML = `<h3 style="margin:0 0 6px">Decision rule: <span style="color:${d[1]}">${d[0]}</span></h3><p class="note" style="margin:0;font-size:15px">${booked} of 12 groups booked · ${acc} of 12 accept PKR 750. ${esc(d[2])}</p>`;
+  for (const id of [...SEL]) if (!W.some(w => String(w.id) === id)) SEL.delete(id); renderSel();
   const done = W.filter(w => w.notified_at).length; $('#msgCount').textContent = W.length ? `${done} of ${W.length} messaged` : '';
-  $('#wllist').innerHTML = W.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Joined</th><th>Name</th><th>Contact</th><th>Hostel</th><th class="n">Size</th><th>Reservation</th><th>Heard via</th><th>PKR 750?</th><th>PKR 500 / 1,000</th><th>Comments</th><th>M2</th><th>Message</th></tr></thead><tbody>${wlView().map(w => `<tr><td>${esc(fmtDT(w.created_at))}</td><td><b>${esc(w.name)}</b>${w.group_name ? `<br><span class="note">${esc(w.group_name)}</span>` : ''}${w.games ? `<br><span class="note">Wants: ${esc(w.games)}</span>` : ''}</td><td>${esc(w.phone || '–')}</td><td>${esc(w.hostel || '–')}</td><td class="n">${esc(w.group_size || '–')}</td><td>${w.night ? esc(fmtD(w.night)) : esc(ANS[w.when_play] || '–')}${w.kit_id ? `<br><span class="note">${esc(kitName(w.kit_id))}</span>` : ''}</td><td>${esc(ANS[w.heard] || '–')}</td><td>${esc(ANS[w.accept_750] || '–')}</td><td>${esc(w.price_change || '–')}</td><td>${esc(w.comments || '–')}</td><td>${esc(ANS[w.interviewed_m2] || '–')}</td><td>${waBtn(w)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${KITTO}No signups yet. Share ${esc(location.origin)}/#waitlist in hostel groups.</div>`;
+  $('#wllist').innerHTML = W.length ? `<div class="scroll"><table class="stack"><thead><tr><th class="sel"><input type="checkbox" id="selAll" aria-label="Select everyone shown"${wlView().length && wlView().every(w => SEL.has(String(w.id))) ? ' checked' : ''}></th><th>Joined</th><th>Name</th><th>Contact</th><th>Hostel</th><th class="n">Size</th><th>Reservation</th><th>Heard via</th><th>PKR 750?</th><th>PKR 500 / 1,000</th><th>Comments</th><th>M2</th><th>Message</th></tr></thead><tbody>${wlView().map(w => `<tr><td class="sel"><input type="checkbox" data-sel="${esc(w.id)}" aria-label="Select ${esc(w.name)}"${SEL.has(String(w.id)) ? ' checked' : ''}></td><td>${esc(fmtDT(w.created_at))}</td><td><b>${esc(w.name)}</b>${w.group_name ? `<br><span class="note">${esc(w.group_name)}</span>` : ''}${w.games ? `<br><span class="note">Wants: ${esc(w.games)}</span>` : ''}</td><td>${esc(w.phone || '–')}</td><td>${esc(w.hostel || '–')}</td><td class="n">${esc(w.group_size || '–')}</td><td>${w.night ? esc(fmtD(w.night)) : esc(ANS[w.when_play] || '–')}${w.kit_id ? `<br><span class="note">${esc(kitName(w.kit_id))}</span>` : ''}</td><td>${esc(ANS[w.heard] || '–')}</td><td>${esc(ANS[w.accept_750] || '–')}</td><td>${esc(w.price_change || '–')}</td><td>${esc(w.comments || '–')}</td><td>${esc(ANS[w.interviewed_m2] || '–')}</td><td>${waBtn(w)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${KITTO}No signups yet. Share ${esc(location.origin)}/#waitlist in hostel groups.</div>`;
   $('#fblist').innerHTML = F.length ? `<div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Booking</th><th class="n">Rating</th><th>PKR 750?</th><th>PKR 500 / 1,000</th><th>Went well</th><th>Improve</th><th>Add or remove</th><th>Again?</th></tr></thead><tbody>${F.map(f => `<tr><td>${esc(fmtDT(f.created_at))}</td><td>${esc(f.booking_ref || '–')}</td><td class="n">${esc(f.rating || '–')}</td><td>${esc(ANS[f.accept_750] || '–')}</td><td>${esc(f.price_change || '–')}</td><td>${esc(f.went_well || '–')}</td><td>${esc(f.improve || '–')}</td><td>${esc(f.features || '–')}</td><td>${esc(ANS[f.book_again] || '–')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No feedback yet. Share ${esc(location.origin)}/#feedback after each game night.</div>`;
 }
 $('#wldl').onclick = () => {
@@ -584,6 +585,7 @@ $('#msgLink').addEventListener('input', () => { localStorage.setItem(MSG_KEY + '
 $('#wlShow').onchange = () => renderWaitlist();
 const waNum = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '92' + d.slice(1); else if (d.length === 10 && d.startsWith('3')) d = '92' + d; return d.length >= 11 ? d : ''; };
 const msgFor = w => $('#msgText').value.replaceAll('{name}', String(w.name || '').trim().split(/\s+/)[0] || 'there').replaceAll('{link}', $('#msgLink').value.trim());
+const SEL = new Set(); let selQueue = null;
 const wlView = () => S.wl.filter(w => $('#wlShow').value === 'all' || ($('#wlShow').value === 'done') === !!w.notified_at);
 function waBtn(w) {
   const n = waNum(w.phone);
@@ -601,6 +603,25 @@ $('#wlContacts').onclick = () => {
     ...S.wl.map(w => [w.created_at, w.name, w.phone, waNum(w.phone) ? 'https://wa.me/' + waNum(w.phone) : '', w.hostel, w.group_name, w.group_size, w.night, w.kit_id ? kitName(w.kit_id) : '', ANS[w.when_play] || '', ANS[w.accept_750] || '', w.price_change, w.games, w.comments, ANS[w.interviewed_m2] || '', ANS[w.heard] || '', w.notified_at || ''])];
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'campuskit-waitlist-contacts-' + ymd(new Date()) + '.csv'; document.body.append(a); a.click(); a.remove();
 };
+
+function renderSel() {
+  const n = SEL.size; $('#selbar').hidden = !n; if (!n) { selQueue = null; return; }
+  $('#selN').textContent = `${n} selected`;
+  $('#selNext').textContent = selQueue && selQueue.i < selQueue.ids.length ? `Next: ${S.wl.find(w => String(w.id) === selQueue.ids[selQueue.i])?.name || ''} (${selQueue.i + 1} of ${selQueue.ids.length})` : selQueue ? 'All selected people done' : `Send to selected (${n})`;
+}
+$('#wllist').addEventListener('change', e => {
+  if (e.target.id === 'selAll') { for (const w of wlView()) e.target.checked ? SEL.add(String(w.id)) : SEL.delete(String(w.id)); selQueue = null; renderWaitlist(); return; }
+  const c = e.target.closest('[data-sel]'); if (!c) return; c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel); selQueue = null; renderWaitlist();
+});
+$('#selNext').onclick = () => {
+  if (!selQueue) { const ids = S.wl.filter(w => SEL.has(String(w.id)) && waNum(w.phone)).map(w => String(w.id)); const skip = SEL.size - ids.length; if (!ids.length) { toast('None of the selected people has a valid WhatsApp number.'); return; } selQueue = { ids, i: 0 }; if (skip) toast(`${skip} selected ${skip === 1 ? 'person has' : 'people have'} no valid number and will be skipped.`); }
+  if (selQueue.i >= selQueue.ids.length) { SEL.clear(); selQueue = null; renderWaitlist(); toast('Everyone selected has been messaged.'); return; }
+  const w = S.wl.find(x => String(x.id) === selQueue.ids[selQueue.i]); selQueue.i++;
+  open(`https://wa.me/${waNum(w.phone)}?text=${encodeURIComponent(msgFor(w))}`, '_blank', 'noopener'); markSent(w.id, true);
+};
+$('#selCopy').onclick = () => { const pick = S.wl.filter(w => SEL.has(String(w.id))); const nums = pick.map(w => waNum(w.phone)).filter(Boolean).map(n => '+' + n); copy(`Message:\n${$('#msgText').value.replaceAll('{name}', 'there').replaceAll('{link}', $('#msgLink').value.trim())}\n\nNumbers (${nums.length}):\n${nums.join('\n')}`); };
+$('#selMark').onclick = async () => { const pick = S.wl.filter(w => SEL.has(String(w.id)) && !w.notified_at); for (const w of pick) await markSent(w.id, true); toast(`${pick.length} marked as messaged.`); SEL.clear(); renderWaitlist(); };
+$('#selClear').onclick = () => { SEL.clear(); renderWaitlist(); };
 
 /* ---------- admin: logs and metrics ---------- */
 function metrics() {
