@@ -94,6 +94,7 @@ if (LIVE) {
     async waitlist() { return ok(await sb.from('waitlist').select('*').order('created_at', { ascending: false }).limit(2000)); },
     async feedback() { return ok(await sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(2000)); },
     async waitlistCount() { return ok(await sb.rpc('waitlist_count')); },
+    async markNotified(id, on) { ok(await sb.from('waitlist').update({ notified_at: on ? new Date().toISOString() : null }).eq('id', id)); },
     async games() { return ok(await sb.from('games').select('*').order('sort').order('name')); },
     async saveGame(g) { ok(await sb.from('games').upsert(g)); },
     async gameBusy(from, to) { return ok(await sb.rpc('game_busy', { p_from: new Date(from).toISOString(), p_to: new Date(to).toISOString() })); },
@@ -158,6 +159,7 @@ if (LIVE) {
     async waitlist() { return isAdmin() ? clone(D.waitlist) : []; },
     async feedback() { return isAdmin() ? clone(D.feedback) : []; },
     async waitlistCount() { return D.waitlist.length; },
+    async markNotified(id, on) { const w = D.waitlist.find(x => x.id === id); if (w) { w.notified_at = on ? new Date().toISOString() : null; save(); } },
     async games() { return clone(D.games).filter(g => g.active !== false || isAdmin()).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
     async saveGame(g) { if (!isAdmin()) throw new Error('Admins only'); const i = D.games.findIndex(x => x.id === g.id), o = D.games[i]; i < 0 ? D.games.push(g) : D.games[i] = g; ev(!o ? 'game_added' : o.active !== g.active ? (g.active ? 'game_shown' : 'game_hidden') : 'game_edited', { detail: { name: g.name, price: g.price, stock: g.stock } }); save(); },
     async gameBusy(from, to) { return D.bookings.filter(b => b.custom && ACTIVE.includes(b.status) && ms(b.end_at) > from && ms(b.start_at) < to).flatMap(b => (b.items || []).map(g => ({ game_id: g, start_at: b.start_at, end_at: b.end_at }))); },
@@ -560,7 +562,8 @@ function renderWaitlist() {
     .map(([c, v, l]) => `<div class="tile ${c}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
   const booked = groups.size, d = booked >= 6 && acc >= 6 ? ['Persevere', 'var(--mint)', 'At least 6 groups booked and at least 6 accept PKR 750. Also check M4 and M5 are met.'] : booked < 3 ? ['Stop (so far)', 'var(--bad)', 'Fewer than 3 groups have booked.'] : ['Pivot (so far)', 'var(--coral)', '3 to 5 groups booked, or fewer than 6 accept PKR 750.'];
   $('#decision').innerHTML = `<h3 style="margin:0 0 6px">Decision rule: <span style="color:${d[1]}">${d[0]}</span></h3><p class="note" style="margin:0;font-size:15px">${booked} of 12 groups booked · ${acc} of 12 accept PKR 750. ${esc(d[2])}</p>`;
-  $('#wllist').innerHTML = W.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Joined</th><th>Name</th><th>Contact</th><th>Hostel</th><th class="n">Size</th><th>Reservation</th><th>Heard via</th><th>PKR 750?</th><th>PKR 500 / 1,000</th><th>Comments</th><th>M2</th></tr></thead><tbody>${W.map(w => `<tr><td>${esc(fmtDT(w.created_at))}</td><td><b>${esc(w.name)}</b>${w.group_name ? `<br><span class="note">${esc(w.group_name)}</span>` : ''}${w.games ? `<br><span class="note">Wants: ${esc(w.games)}</span>` : ''}</td><td>${esc(w.phone || '–')}</td><td>${esc(w.hostel || '–')}</td><td class="n">${esc(w.group_size || '–')}</td><td>${w.night ? esc(fmtD(w.night)) : esc(ANS[w.when_play] || '–')}${w.kit_id ? `<br><span class="note">${esc(kitName(w.kit_id))}</span>` : ''}</td><td>${esc(ANS[w.heard] || '–')}</td><td>${esc(ANS[w.accept_750] || '–')}</td><td>${esc(w.price_change || '–')}</td><td>${esc(w.comments || '–')}</td><td>${esc(ANS[w.interviewed_m2] || '–')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${KITTO}No signups yet. Share ${esc(location.origin)}/#waitlist in hostel groups.</div>`;
+  const done = W.filter(w => w.notified_at).length; $('#msgCount').textContent = W.length ? `${done} of ${W.length} messaged` : '';
+  $('#wllist').innerHTML = W.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Joined</th><th>Name</th><th>Contact</th><th>Hostel</th><th class="n">Size</th><th>Reservation</th><th>Heard via</th><th>PKR 750?</th><th>PKR 500 / 1,000</th><th>Comments</th><th>M2</th><th>Message</th></tr></thead><tbody>${wlView().map(w => `<tr><td>${esc(fmtDT(w.created_at))}</td><td><b>${esc(w.name)}</b>${w.group_name ? `<br><span class="note">${esc(w.group_name)}</span>` : ''}${w.games ? `<br><span class="note">Wants: ${esc(w.games)}</span>` : ''}</td><td>${esc(w.phone || '–')}</td><td>${esc(w.hostel || '–')}</td><td class="n">${esc(w.group_size || '–')}</td><td>${w.night ? esc(fmtD(w.night)) : esc(ANS[w.when_play] || '–')}${w.kit_id ? `<br><span class="note">${esc(kitName(w.kit_id))}</span>` : ''}</td><td>${esc(ANS[w.heard] || '–')}</td><td>${esc(ANS[w.accept_750] || '–')}</td><td>${esc(w.price_change || '–')}</td><td>${esc(w.comments || '–')}</td><td>${esc(ANS[w.interviewed_m2] || '–')}</td><td>${waBtn(w)}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${KITTO}No signups yet. Share ${esc(location.origin)}/#waitlist in hostel groups.</div>`;
   $('#fblist').innerHTML = F.length ? `<div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Booking</th><th class="n">Rating</th><th>PKR 750?</th><th>PKR 500 / 1,000</th><th>Went well</th><th>Improve</th><th>Add or remove</th><th>Again?</th></tr></thead><tbody>${F.map(f => `<tr><td>${esc(fmtDT(f.created_at))}</td><td>${esc(f.booking_ref || '–')}</td><td class="n">${esc(f.rating || '–')}</td><td>${esc(ANS[f.accept_750] || '–')}</td><td>${esc(f.price_change || '–')}</td><td>${esc(f.went_well || '–')}</td><td>${esc(f.improve || '–')}</td><td>${esc(f.features || '–')}</td><td>${esc(ANS[f.book_again] || '–')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No feedback yet. Share ${esc(location.origin)}/#feedback after each game night.</div>`;
 }
 $('#wldl').onclick = () => {
@@ -569,6 +572,34 @@ $('#wldl').onclick = () => {
     ...S.wl.map(w => ['waitlist', w.id, gcode(w.phone || w.name), w.hostel, w.group_size, w.night, w.kit_id ? kitName(w.kit_id) : '', w.heard, w.consent ? 'yes' : 'no', w.when_play, w.accept_750, w.price_change, w.interviewed_m2, '', '', '', '', w.comments, '', '', w.created_at]),
     ...S.fb.map(f => ['feedback', f.id, f.user_id ? gcode(f.user_id) : '', '', '', '', '', '', f.consent ? 'yes' : 'no', '', f.accept_750, f.price_change, '', f.rating, f.went_well, f.improve, f.features, '', f.book_again, f.booking_ref, f.created_at])];
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'campuskit-waitlist-feedback-' + ymd(new Date()) + '.csv'; document.body.append(a); a.click(); a.remove();
+};
+
+/* ---------- admin: message the waitlist ---------- */
+const MSG_KEY = 'campuskit-wl-message';
+const DEFAULT_MSG = "Hi {name}! CampusKit bookings are open. Pick your night and build your game night kit here: {link} (PKR 750 for the full kit, pay at pickup). See you at game night!";
+$('#msgText').value = localStorage.getItem(MSG_KEY) || DEFAULT_MSG;
+$('#msgLink').value = localStorage.getItem(MSG_KEY + '-link') || location.origin + '/#book';
+$('#msgText').addEventListener('input', () => { localStorage.setItem(MSG_KEY, $('#msgText').value); renderWaitlist(); });
+$('#msgLink').addEventListener('input', () => { localStorage.setItem(MSG_KEY + '-link', $('#msgLink').value.trim()); renderWaitlist(); });
+$('#wlShow').onchange = () => renderWaitlist();
+const waNum = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.startsWith('0')) d = '92' + d.slice(1); else if (d.length === 10 && d.startsWith('3')) d = '92' + d; return d.length >= 11 ? d : ''; };
+const msgFor = w => $('#msgText').value.replaceAll('{name}', String(w.name || '').trim().split(/\s+/)[0] || 'there').replaceAll('{link}', $('#msgLink').value.trim());
+const wlView = () => S.wl.filter(w => $('#wlShow').value === 'all' || ($('#wlShow').value === 'done') === !!w.notified_at);
+function waBtn(w) {
+  const n = waNum(w.phone);
+  const link = n ? `<a class="btn sm${w.notified_at ? ' alt' : ''}" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(msgFor(w))}" data-wa="${esc(w.id)}">${w.notified_at ? 'Send again' : 'WhatsApp'}</a>` : '<span class="note">No valid number</span>';
+  return `<div class="row" style="gap:6px">${link}${w.notified_at ? `<button class="linkbtn" data-unsent="${esc(w.id)}" title="Mark as not messaged">Sent ${esc(ago(w.notified_at))} ✓</button>` : ''}</div>`;
+}
+async function markSent(id, on) { const w = S.wl.find(x => String(x.id) === String(id)); if (!w) return; w.notified_at = on ? new Date().toISOString() : null; renderWaitlist(); try { await api.markNotified(w.id, on); } catch (e) { toast('Could not save that they were messaged.'); report('markNotified: ' + e.message); } }
+$('#wllist').addEventListener('click', e => { const a = e.target.closest('[data-wa]'); if (a) { if (!S.wl.find(x => String(x.id) === a.dataset.wa)?.notified_at) setTimeout(() => markSent(a.dataset.wa, true), 300); return; } const u = e.target.closest('[data-unsent]'); if (u) markSent(u.dataset.unsent, false); });
+$('#msgNext').onclick = () => { const w = S.wl.slice().reverse().find(x => !x.notified_at && waNum(x.phone)); if (!w) { toast('Everyone with a number has been messaged.'); return; } open(`https://wa.me/${waNum(w.phone)}?text=${encodeURIComponent(msgFor(w))}`, '_blank', 'noopener'); markSent(w.id, true); };
+$('#copyNums').onclick = () => { const nums = wlView().map(w => waNum(w.phone)).filter(Boolean).map(n => '+' + n); nums.length ? copy(nums.join('\n')) : toast('No numbers to copy.'); };
+$('#copyMsg').onclick = () => copy($('#msgText').value.replaceAll('{name}', 'there').replaceAll('{link}', $('#msgLink').value.trim()));
+$('#wlContacts').onclick = () => {
+  const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const rows = [['joined', 'name', 'whatsapp', 'whatsapp_link', 'hostel', 'group_name', 'group_size', 'preferred_night', 'preferred_kit', 'when', 'pkr_750', 'price_500_1000', 'games', 'comments', 'interviewed_m2', 'heard_via', 'messaged_at'],
+    ...S.wl.map(w => [w.created_at, w.name, w.phone, waNum(w.phone) ? 'https://wa.me/' + waNum(w.phone) : '', w.hostel, w.group_name, w.group_size, w.night, w.kit_id ? kitName(w.kit_id) : '', ANS[w.when_play] || '', ANS[w.accept_750] || '', w.price_change, w.games, w.comments, ANS[w.interviewed_m2] || '', ANS[w.heard] || '', w.notified_at || ''])];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'campuskit-waitlist-contacts-' + ymd(new Date()) + '.csv'; document.body.append(a); a.click(); a.remove();
 };
 
 /* ---------- admin: logs and metrics ---------- */

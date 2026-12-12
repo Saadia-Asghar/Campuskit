@@ -396,9 +396,16 @@ pre,.scroll{overflow-x:auto}
     <div id="clist"></div>
   </div>
   <div id="a-wl" hidden>
-    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">Everyone who joined the waitlist or left feedback. The decision card uses your M3 rule: Persevere needs at least 6 of 12 groups booking and at least 6 of 12 accepting PKR 750.</p><div class="row"><button class="btn" id="wldl">Download CSV (anonymised)</button></div></div>
+    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">Everyone who joined the waitlist or left feedback. The decision card uses your M3 rule: Persevere needs at least 6 of 12 groups booking and at least 6 of 12 accepting PKR 750.</p><div class="row"><button class="btn" id="wldl">Download report CSV (anonymised)</button></div></div>
     <div class="tiles" id="wltiles"></div>
     <div class="card" id="decision" style="margin-bottom:26px"></div>
+    <form class="panel stack-f" id="msgf" novalidate style="max-width:none">
+      <h3 style="margin:0">Message the waitlist</h3>
+      <p class="note" style="margin:0">Write the message once. Each person gets a WhatsApp button with it filled in for them: tap it, press send in WhatsApp, and they're marked as messaged. <b>{name}</b> becomes their first name and <b>{link}</b> becomes the link below.</p>
+      <div class="grid2"><div><label for="msgLink">Link to send</label><input id="msgLink"></div><div><label for="wlShow">Show</label><select id="wlShow"><option value="all">Everyone</option><option value="todo">Not messaged yet</option><option value="done">Already messaged</option></select></div></div>
+      <div><label for="msgText">Message</label><textarea id="msgText" rows="3" maxlength="900"></textarea></div>
+      <div class="row"><button class="btn sm" type="button" id="msgNext">Message next person</button><button class="btn alt sm" type="button" id="copyNums">Copy all numbers</button><button class="btn alt sm" type="button" id="copyMsg">Copy message</button><button class="btn alt sm" type="button" id="wlContacts">Download contact sheet (CSV)</button><span class="note" id="msgCount"></span></div>
+    </form>
     <h3>Waitlist</h3><div id="wllist"></div>
     <h3 style="margin-top:28px">Feedback</h3><div id="fblist"></div>
   </div>
@@ -442,6 +449,6 @@ pre,.scroll{overflow-x:auto}
 
 <script src="config.js?v=4"></script>
 <script src="vendor/supabase.js"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

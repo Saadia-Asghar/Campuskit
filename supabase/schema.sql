@@ -463,3 +463,8 @@ alter table public.waitlist drop constraint if exists waitlist_accept_750_check;
 alter table public.waitlist add constraint waitlist_accept_750_check check (accept_750 in ('acceptable','too_high','too_low','yes','maybe','no'));
 alter table public.feedback drop constraint if exists feedback_accept_750_check;
 alter table public.feedback add constraint feedback_accept_750_check check (accept_750 in ('acceptable','too_high','too_low','yes','maybe','no'));
+-- Admins mark who has been messaged that bookings are open
+alter table public.waitlist add column if not exists notified_at timestamptz;
+grant update (notified_at) on public.waitlist to authenticated;
+drop policy if exists "waitlist admin update" on public.waitlist;
+create policy "waitlist admin update" on public.waitlist for update using (public.is_admin()) with check (public.is_admin());
