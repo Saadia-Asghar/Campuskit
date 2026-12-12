@@ -318,12 +318,12 @@ td.sel,th.sel{width:36px}
     <div><label for="wPrice">How would PKR 500 or PKR 1,000 change your choice?</label><textarea id="wPrice" rows="2" maxlength="500" placeholder="e.g. At 500 we'd book every week. At 1,000 we'd split it but book less."></textarea></div>
     <div><label for="wGames">Which games do you want? (optional)</label><input id="wGames" maxlength="300" placeholder="e.g. UNO, Monopoly Deal, Jenga"></div>
     <div><label for="wComments">Comments (optional)</label><textarea id="wComments" rows="2" maxlength="800" placeholder="Too pricey? Worried about something? A feature you'd love? Tell us."></textarea></div>
-    <fieldset class="choice"><legend>Were you interviewed by CampusKit before (in M2)?</legend><label><input type="radio" name="wM2" value="yes"> Yes</label><label><input type="radio" name="wM2" value="no"> No</label></fieldset>
+    <fieldset class="choice"><legend>Have you spoken to the CampusKit team before?</legend><label><input type="radio" name="wM2" value="yes"> Yes</label><label><input type="radio" name="wM2" value="no"> No</label></fieldset>
     <fieldset class="choice"><legend>How did you hear about us?</legend><label><input type="radio" name="wHeard" value="instagram"> Instagram</label><label><input type="radio" name="wHeard" value="whatsapp"> Hostel WhatsApp group</label><label><input type="radio" name="wHeard" value="friend"> Friend or classmate</label><label><input type="radio" name="wHeard" value="other"> Other</label></fieldset>
-    <label class="row"><input type="checkbox" id="wConsent"> I agree that my answers are used anonymously for CampusKit's GIKI course report. No payment is taken now.</label>
+    <label class="row"><input type="checkbox" id="wConsent"> I agree CampusKit may use my answers anonymously for research and to improve the service. No payment is taken now.</label>
     <div class="msg" id="wMsg" hidden></div>
     <button class="btn" type="submit" id="wGo">Join the waitlist</button>
-    <p class="note" style="margin:0">We only use your number to tell you about CampusKit bookings. Names and numbers never appear in the report.</p>
+    <p class="note" style="margin:0">We only use your number to tell you about CampusKit bookings. Your name and number stay private.</p>
   </form>
   </div>
 </div></section>
@@ -340,7 +340,7 @@ td.sel,th.sel{width:36px}
     <div><label for="fbBad">What should we improve?</label><textarea id="fbBad" rows="2" maxlength="800"></textarea></div>
     <div><label for="fbFeat">Which features should we add or remove?</label><textarea id="fbFeat" rows="2" maxlength="800" placeholder="e.g. Add delivery to the hostel. Remove the 30-minute gap."></textarea></div>
     <fieldset class="choice"><legend>Would your group book again?</legend><label><input type="radio" name="fbAgain" value="yes"> Yes</label><label><input type="radio" name="fbAgain" value="maybe"> Maybe</label><label><input type="radio" name="fbAgain" value="no"> No</label></fieldset>
-    <label class="row"><input type="checkbox" id="fbConsent"> I agree that my answers are used anonymously for CampusKit's GIKI course report.</label>
+    <label class="row"><input type="checkbox" id="fbConsent"> I agree CampusKit may use my answers anonymously for research and to improve the service.</label>
     <div class="msg" id="fbMsg" hidden></div>
     <button class="btn" type="submit" id="fbGo">Send feedback</button>
   </form>
@@ -398,7 +398,7 @@ td.sel,th.sel{width:36px}
     <div id="clist"></div>
   </div>
   <div id="a-wl" hidden>
-    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">Everyone who joined the waitlist or left feedback, newest first.</p><div class="row"><button class="btn" id="wldl">Download report CSV (anonymised)</button></div></div>
+    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">Everyone who joined the waitlist or left feedback, newest first.</p><div class="row"><button class="btn" id="wldl">Download anonymised CSV</button></div></div>
     <div class="tiles" id="wltiles"></div>
     <form class="panel stack-f" id="msgf" novalidate style="max-width:none">
       <h3 style="margin:0">Message the waitlist</h3>
@@ -438,7 +438,7 @@ td.sel,th.sel{width:36px}
     <div class="scroll"><table class="stack" id="atab"><thead><tr><th>When</th><th>Group</th><th>Kit</th><th>Requested</th><th>Reason</th></tr></thead><tbody></tbody></table></div>
   </div>
   <div id="a-tests" hidden>
-    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">These run the site's booking and return rules on a separate test copy, so real orders are never touched. The database has its own 24 tests in supabase/tests.sql.</p><div class="row"><button class="btn" id="trun">Run all tests</button><button class="btn alt" id="tcopy">Copy results</button></div></div>
+    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">These run the site's booking and return rules on a separate test copy, so real orders are never touched. The database has its own 27 tests in supabase/tests.sql.</p><div class="row"><button class="btn" id="trun">Run all tests</button><button class="btn alt" id="tcopy">Copy results</button></div></div>
     <div id="tsum" class="row" style="margin:8px 0 16px;font-size:18px;font-weight:600"></div>
     <div class="scroll"><table class="stack" id="ttab"><thead><tr><th>ID</th><th>Scenario</th><th>Input</th><th>Expected</th><th>Actual</th><th>Result</th></tr></thead><tbody></tbody></table></div>
   </div>
@@ -452,6 +452,6 @@ td.sel,th.sel{width:36px}
 
 <script src="config.js?v=4"></script>
 <script src="vendor/supabase.js"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
