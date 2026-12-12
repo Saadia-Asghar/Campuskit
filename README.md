@@ -16,7 +16,7 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 **Waitlist and feedback** (no account needed)
 - `/#waitlist`: name, WhatsApp, hostel, group size, when they want to play, whether they'd book at PKR 750, how PKR 500 or 1,000 would change that, and whether CampusKit interviewed them in M2
 - `/#feedback`: rating, PKR 750 fairness, the PKR 500/1,000 question, what went well, what to improve, would they book again
-- Admin > Waitlist and feedback shows the counts, the M3 decision rule (Persevere / Pivot / Stop) and an anonymised CSV
+- Admin > Waitlist and feedback shows the counts and an anonymised CSV
 
 **Admins** (the Admin tab only appears for admin accounts)
 - Overview: new orders in the last 24 hours, tonight's handovers, kits out, overdue returns, revenue. New orders pop up live as customers book (Supabase Realtime).

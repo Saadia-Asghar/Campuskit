@@ -398,9 +398,8 @@ td.sel,th.sel{width:36px}
     <div id="clist"></div>
   </div>
   <div id="a-wl" hidden>
-    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">Everyone who joined the waitlist or left feedback. The decision card uses your M3 rule: Persevere needs at least 6 of 12 groups booking and at least 6 of 12 accepting PKR 750.</p><div class="row"><button class="btn" id="wldl">Download report CSV (anonymised)</button></div></div>
+    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">Everyone who joined the waitlist or left feedback, newest first.</p><div class="row"><button class="btn" id="wldl">Download report CSV (anonymised)</button></div></div>
     <div class="tiles" id="wltiles"></div>
-    <div class="card" id="decision" style="margin-bottom:26px"></div>
     <form class="panel stack-f" id="msgf" novalidate style="max-width:none">
       <h3 style="margin:0">Message the waitlist</h3>
       <p class="note" style="margin:0">Write the message once. Each person gets a WhatsApp button with it filled in for them: tap it, press send in WhatsApp, and they're marked as messaged. <b>{name}</b> becomes their first name and <b>{link}</b> becomes the link below.</p>
@@ -453,6 +452,6 @@ td.sel,th.sel{width:36px}
 
 <script src="config.js?v=4"></script>
 <script src="vendor/supabase.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
