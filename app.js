@@ -296,7 +296,7 @@ $('#signout').onclick = async () => { await api.signOut(); location.hash = '#hom
 /* ---------- booking ---------- */
 function req() { const night = $('#fd').value, t = $('#ft').value; return { kit_id: $('#fk').value, night, start: toStart(night, t), hours: +$('#fh').value, group: $('#fg').value, hostel: $('#fo').value, phone: $('#fp').value, notes: $('#fn').value, practice: $('#fx').checked, items: isCustom($('#fk').value) ? [...S.box] : null }; }
 let last = null;
-function renderWlKits() { const s = $('#wKit'), v = s.value; s.innerHTML = '<option value="">No preference</option>' + shown().map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join(''); s.value = v; }
+function renderWlKits() { $('#wlshelf').innerHTML = shelf().map(g => `<span>${esc(g.name)} <b>${pkr(g.price)}</b></span>`).join(''); const s = $('#wKit'), v = s.value; s.innerHTML = '<option value="">No preference</option>' + shown().map(k => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join(''); s.value = v; }
 function renderKitSelect() { renderWlKits(); const s = $('#fk'), v = s.value; s.innerHTML = shown().length ? shown().map(k => `<option value="${esc(k.id)}">${esc(k.name)}${k.custom ? ' · pick your games' : ' · ' + pkr(k.price)}${k.status === 'maintenance' ? ' (being checked)' : ''}</option>`).join('') : '<option value="">No kits yet</option>'; if (shown().some(k => k.id === v)) s.value = v; }
 function renderLive() {
   const r = req(), c = check(r, S.kits, S.busy, Date.now()); last = { r, c }; const e = $('#live');

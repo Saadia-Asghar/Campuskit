@@ -147,6 +147,13 @@ td.n,th.n{text-align:right;white-space:nowrap}
 .items label{display:flex;gap:10px;align-items:center;font-weight:400;min-height:36px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:14px;max-width:min(92vw,520px);z-index:9;font-weight:600}
 pre,.scroll{overflow-x:auto}
+.wlgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,48px);align-items:start}
+.pitch{position:sticky;top:90px}
+.pricecard{display:flex;align-items:center;gap:16px;background:var(--lime);color:var(--bg);border-radius:22px;padding:16px 20px;margin:20px 0 16px}
+.pricecard svg{width:78px;flex:none}.pricecard .big{font:900 clamp(40px,5vw,54px)/1 Archivo,sans-serif;letter-spacing:-.03em}
+.perks{list-style:none;padding:0;margin:18px 0 0;display:grid;gap:10px}.perks li{padding-left:28px;position:relative;color:var(--mute)}.perks li b{color:var(--ink)}
+.perks li::before{content:"";position:absolute;left:0;top:5px;width:14px;height:14px;border-radius:4px;background:var(--mint)}
+@media(max-width:820px){.wlgrid{grid-template-columns:minmax(0,1fr)}.pitch{position:static}}
 /* build your own kit */
 .builder{background:var(--panel);border:1.5px solid var(--coral);border-radius:20px;padding:16px;display:grid;gap:12px}
 .builder .bh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
@@ -279,15 +286,33 @@ pre,.scroll{overflow-x:auto}
 
 
 <!-- WAITLIST -->
-<section id="v-waitlist" class="band" hidden><div class="wrap auth" style="max-width:640px">
-  <h2>Join the waitlist</h2><p class="sub">Tell us about your group and we'll WhatsApp you when a game night slot opens. No account needed, and it takes a minute.</p>
+<section id="v-waitlist" class="band" hidden><div class="wrap wlgrid">
+  <aside class="pitch">
+    <div class="chips" style="margin:0 0 14px"><span class="chip c">Pre-launch waitlist</span><span class="chip">GIKI hostels</span></div>
+    <h2 style="font-size:clamp(34px,5vw,56px);line-height:.95">One kit.<br><b style="color:var(--lime)">Your games.</b></h2>
+    <p class="lead" style="margin-top:12px">Your group gets one game-night kit for the night, packed with exactly the games you choose.</p>
+    <div class="pricecard">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><use href="#kitto"/></svg>
+      <div><div class="note" style="color:#3c3a12;font-weight:600">The full kit</div><div class="big">PKR 750</div><div style="font-weight:600">per night, paid at pickup</div></div>
+    </div>
+    <p style="margin:4px 0 8px;font-weight:700">Classic kit: UNO, Monopoly, Monopoly Deal, Ludo and Jenga.</p>
+    <p class="note" style="font-size:15px;margin:0 0 10px">Want something different? Customise it. Swap games in or out and the price follows what you pick:</p>
+    <div class="minishelf" id="wlshelf"></div>
+    <ul class="perks">
+      <li><b>Pick your night</b> and we keep that kit for your group</li>
+      <li><b>Collect and return</b> at an agreed point on campus</li>
+      <li><b>Nothing to pay now.</b> Joining the waitlist is free</li>
+    </ul>
+  </aside>
+  <div class="card">
+  <h2>Join the waitlist</h2><p class="sub">Tell us about your group and we'll WhatsApp you when bookings open. No account needed, and it takes a minute.</p>
   <form class="stack-f" id="wf" novalidate>
     <div class="grid2"><div><label for="wName">Your name</label><input id="wName" autocomplete="name" maxlength="100"></div><div><label for="wPhone">WhatsApp number</label><input id="wPhone" type="tel" placeholder="03xx xxxxxxx" maxlength="30"></div></div>
     <div class="grid2"><div><label for="wHostel">Hostel</label><input id="wHostel" placeholder="e.g. H-7" maxlength="40"></div><div><label for="wSize">People in your group</label><input id="wSize" type="number" min="1" max="50" placeholder="e.g. 6"></div></div>
     <div><label for="wGroup">Group name (optional)</label><input id="wGroup" placeholder="e.g. Wing B game night" maxlength="80"></div>
     <div class="grid2"><div><label for="wNight">Preferred night</label><input id="wNight" type="date"></div><div><label for="wKit">Preferred kit</label><select id="wKit"></select></div></div>
     <div><label for="wWhen">When does your group want a game night?</label><select id="wWhen"><option value="">Choose one</option><option value="this_week">This week</option><option value="this_month">This month</option><option value="later">Later this semester</option></select></div>
-    <fieldset class="choice"><legend>Is PKR 750 per night acceptable for your group?</legend><label><input type="radio" name="w750" value="acceptable"> Acceptable</label><label><input type="radio" name="w750" value="too_high"> Too high</label><label><input type="radio" name="w750" value="too_low"> Too low</label></fieldset>
+    <fieldset class="choice"><legend>Is PKR 750 per night for the full kit acceptable for your group?</legend><label><input type="radio" name="w750" value="acceptable"> Acceptable</label><label><input type="radio" name="w750" value="too_high"> Too high</label><label><input type="radio" name="w750" value="too_low"> Too low</label></fieldset>
     <div><label for="wPrice">How would PKR 500 or PKR 1,000 change your choice?</label><textarea id="wPrice" rows="2" maxlength="500" placeholder="e.g. At 500 we'd book every week. At 1,000 we'd split it but book less."></textarea></div>
     <div><label for="wGames">Which games do you want? (optional)</label><input id="wGames" maxlength="300" placeholder="e.g. UNO, Monopoly Deal, Jenga"></div>
     <div><label for="wComments">Comments (optional)</label><textarea id="wComments" rows="2" maxlength="800" placeholder="Too pricey? Worried about something? A feature you'd love? Tell us."></textarea></div>
@@ -298,6 +323,7 @@ pre,.scroll{overflow-x:auto}
     <button class="btn" type="submit" id="wGo">Join the waitlist</button>
     <p class="note" style="margin:0">We only use your number to tell you about CampusKit bookings. Names and numbers never appear in the report.</p>
   </form>
+  </div>
 </div></section>
 
 <!-- FEEDBACK -->
