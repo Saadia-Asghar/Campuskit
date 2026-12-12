@@ -13,6 +13,11 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 - Get a CK booking code to copy into WhatsApp
 - See and cancel their own upcoming bookings
 
+**Waitlist and feedback** (no account needed)
+- `/#waitlist`: name, WhatsApp, hostel, group size, when they want to play, whether they'd book at PKR 750, how PKR 500 or 1,000 would change that, and whether CampusKit interviewed them in M2
+- `/#feedback`: rating, PKR 750 fairness, the PKR 500/1,000 question, what went well, what to improve, would they book again
+- Admin > Waitlist and feedback shows the counts, the M3 decision rule (Persevere / Pivot / Stop) and an anonymised CSV
+
 **Admins** (the Admin tab only appears for admin accounts)
 - Overview: new orders in the last 24 hours, tonight's handovers, kits out, overdue returns, revenue. New orders pop up live as customers book (Supabase Realtime).
 - Orders: mark picked up, check in returns item by item, record condition and deposit kept, cancel
@@ -36,7 +41,7 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 ### 1. Create the database
 1. Sign up at [supabase.com](https://supabase.com) (free) and create a new project. Pick the Singapore or Mumbai region.
 2. Open **SQL Editor > New query**, paste all of [`supabase/schema.sql`](supabase/schema.sql) and press **Run**.
-3. Optional: run [`supabase/tests.sql`](supabase/tests.sql) the same way. It runs 24 database tests and rolls everything back. Every row should say PASS.
+3. Optional: run [`supabase/tests.sql`](supabase/tests.sql) the same way. It runs 27 database tests and rolls everything back. Every row should say PASS.
 4. Open **Authentication > Sign In / Providers > Email**. For a quick start, turn off **Confirm email** so customers can book straight after signing up. If you leave it on, they get a confirmation email first.
 
 ### 2. Connect the site

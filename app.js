@@ -89,6 +89,11 @@ if (LIVE) {
     async profile(id) { return ok(await sb.from('profiles').select('*').eq('id', id).maybeSingle()); },
     async saveProfile(id, p) { ok(await sb.from('profiles').update(p).eq('id', id)); },
     async kits() { return ok(await sb.from('kits').select('*').order('sort').order('name')); },
+    async joinWaitlist(w) { const { data } = await sb.auth.getSession(); ok(await sb.from('waitlist').insert({ ...w, user_id: data.session?.user.id || null })); },
+    async sendFeedback(f) { const { data } = await sb.auth.getSession(); ok(await sb.from('feedback').insert({ ...f, user_id: data.session?.user.id || null })); },
+    async waitlist() { return ok(await sb.from('waitlist').select('*').order('created_at', { ascending: false }).limit(2000)); },
+    async feedback() { return ok(await sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(2000)); },
+    async waitlistCount() { return ok(await sb.rpc('waitlist_count')); },
     async games() { return ok(await sb.from('games').select('*').order('sort').order('name')); },
     async saveGame(g) { ok(await sb.from('games').upsert(g)); },
     async gameBusy(from, to) { return ok(await sb.rpc('game_busy', { p_from: new Date(from).toISOString(), p_to: new Date(to).toISOString() })); },
@@ -100,9 +105,9 @@ if (LIVE) {
     async attempts() { return ok(await sb.from('attempts').select('*').order('at', { ascending: false }).limit(2000)); },
     async updateBooking(id, patch) { ok(await sb.from('bookings').update(patch).eq('id', id)); },
     async saveKit(k) { ok(await sb.from('kits').upsert(k)); },
-    async settings() { return ok(await sb.from('settings').select('*').eq('id', 1).maybeSingle()) || { var_cost: 150 }; },
+    async settings() { return ok(await sb.from('settings').select('*').eq('id', 1).maybeSingle()) || { var_cost: 175 }; },
     async saveSettings(s) { ok(await sb.from('settings').update(s).eq('id', 1)); },
-    subscribe(fn) { sb.channel('campuskit-live').on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, p => fn('bookings', p.eventType, p.new)).on('postgres_changes', { event: '*', schema: 'public', table: 'kits' }, p => fn('kits', p.eventType, p.new)).on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, p => fn('games', p.eventType, p.new)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events' }, p => fn('events', 'INSERT', p.new)).subscribe(st => { api.realtime = st === 'SUBSCRIBED' ? 'connected' : st.toLowerCase(); fn('status', st); }); }
+    subscribe(fn) { sb.channel('campuskit-live').on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, p => fn('bookings', p.eventType, p.new)).on('postgres_changes', { event: '*', schema: 'public', table: 'kits' }, p => fn('kits', p.eventType, p.new)).on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, p => fn('games', p.eventType, p.new)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'waitlist' }, p => fn('waitlist', 'INSERT', p.new)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'feedback' }, p => fn('feedback', 'INSERT', p.new)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'events' }, p => fn('events', 'INSERT', p.new)).subscribe(st => { api.realtime = st === 'SUBSCRIBED' ? 'connected' : st.toLowerCase(); fn('status', st); }); }
   };
 } else {
   const LS = 'campuskit-demo-v3';
@@ -111,8 +116,8 @@ if (LIVE) {
     { id: 'night-kit-1', name: 'Hostel Game Night Kit', description: 'One-night rental for your group\'s hostel game night. You sort the venue, we bring the games.', contents: ['UNO', 'Monopoly', 'Monopoly Deal', 'Ludo', 'Jenga'], price: 750, deposit: 0, status: 'available', sort: 1 }];
   const GAMES = [['uno', 'UNO', 100, 2], ['monopoly', 'Monopoly', 250, 1], ['monopoly-deal', 'Monopoly Deal', 100, 1], ['ludo', 'Ludo', 100, 2], ['jenga', 'Jenga', 200, 1], ['scrabble', 'Scrabble', 200, 1], ['chess', 'Chess', 100, 2], ['cards', 'Playing cards', 50, 3], ['taboo', 'Taboo', 150, 1], ['pictionary', 'Pictionary', 150, 1]].map(([id, name, price, stock], i) => ({ id, name, price, stock, active: true, sort: i + 1 }));
   let D; try { D = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { }
-  D = D || { games: GAMES, kits: SAMPLE, bookings: [], attempts: [], profiles: {}, session: null, settings: { var_cost: 150, open_hour: 14, close_hour: 4, max_hours: 6 }, events: [], errors: [] };
-  D.events ||= []; D.errors ||= []; D.games ||= GAMES; if (!D.kits.some(k => k.custom)) D.kits.unshift(SAMPLE[0]);
+  D = D || { games: GAMES, kits: SAMPLE, bookings: [], attempts: [], profiles: {}, session: null, settings: { var_cost: 175, open_hour: 14, close_hour: 4, max_hours: 6 }, events: [], errors: [] };
+  D.events ||= []; D.errors ||= []; D.games ||= GAMES; D.waitlist ||= []; D.feedback ||= []; if (!D.kits.some(k => k.custom)) D.kits.unshift(SAMPLE[0]);
   const ev = (type, x) => { D.events.unshift({ id: uid(), at: new Date().toISOString(), actor: D.session?.id, type, ...x }); D.events = D.events.slice(0, 300); };
   const save = () => { try { localStorage.setItem(LS, JSON.stringify(D)); } catch (e) { } };
   const listeners = [];
@@ -148,6 +153,11 @@ if (LIVE) {
     async profile(id) { return clone(D.profiles[id] || null); },
     async saveProfile(id, p) { D.profiles[id] = { ...D.profiles[id], ...p }; save(); },
     async kits() { return clone(D.kits).filter(k => k.active !== false || isAdmin()).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
+    async joinWaitlist(w) { D.waitlist.unshift({ id: uid(), created_at: new Date().toISOString(), user_id: me()?.id || null, ...w }); save(); },
+    async sendFeedback(f) { D.feedback.unshift({ id: uid(), created_at: new Date().toISOString(), user_id: me()?.id || null, ...f }); save(); },
+    async waitlist() { return isAdmin() ? clone(D.waitlist) : []; },
+    async feedback() { return isAdmin() ? clone(D.feedback) : []; },
+    async waitlistCount() { return D.waitlist.length; },
     async games() { return clone(D.games).filter(g => g.active !== false || isAdmin()).sort((a, b) => (a.sort || 0) - (b.sort || 0)); },
     async saveGame(g) { if (!isAdmin()) throw new Error('Admins only'); const i = D.games.findIndex(x => x.id === g.id), o = D.games[i]; i < 0 ? D.games.push(g) : D.games[i] = g; ev(!o ? 'game_added' : o.active !== g.active ? (g.active ? 'game_shown' : 'game_hidden') : 'game_edited', { detail: { name: g.name, price: g.price, stock: g.stock } }); save(); },
     async gameBusy(from, to) { return D.bookings.filter(b => b.custom && ACTIVE.includes(b.status) && ms(b.end_at) > from && ms(b.start_at) < to).flatMap(b => (b.items || []).map(g => ({ game_id: g, start_at: b.start_at, end_at: b.end_at }))); },
@@ -168,14 +178,14 @@ if (LIVE) {
     async attempts() { if (!isAdmin()) return []; return clone(D.attempts).reverse(); },
     async updateBooking(id, patch) { if (!isAdmin()) throw new Error('Admins only'); const b = D.bookings.find(x => x.id === id); const was = b.status; Object.assign(b, patch); if (patch.status && patch.status !== was) ev({ out: 'picked_up', returned: 'returned', cancelled: 'cancelled' }[patch.status] || patch.status, { booking_id: b.id, ref: b.ref, kit_id: b.kit_id, detail: { late: b.late, missing: (b.missing || []).length } }); save(); },
     async saveKit(k) { if (!isAdmin()) throw new Error('Admins only'); const i = D.kits.findIndex(x => x.id === k.id), o = D.kits[i]; i < 0 ? D.kits.push(k) : D.kits[i] = k; ev(!o ? 'kit_added' : o.status !== k.status ? 'kit_' + k.status : o.active !== k.active ? (k.active ? 'kit_shown' : 'kit_hidden') : 'kit_edited', { kit_id: k.id, detail: { name: k.name, price: k.price } }); save(); },
-    async settings() { return { open_hour: 14, close_hour: 4, max_hours: 6, var_cost: 150, ...clone(D.settings) }; },
+    async settings() { return { open_hour: 14, close_hour: 4, max_hours: 6, var_cost: 175, ...clone(D.settings) }; },
     async saveSettings(s) { D.settings = { ...D.settings, ...s }; save(); },
     subscribe(fn) { addEventListener('storage', e => { if (e.key !== LS) return; const old = D; try { D = JSON.parse(e.newValue); } catch (x) { return; } const fresh = D.bookings.filter(b => !old.bookings.some(o => o.id === b.id)); fresh.forEach(b => fn('bookings', 'INSERT', b)); if (!fresh.length) fn('bookings', 'UPDATE', null); }); }
   };
 }
 
 /* ---------- app state ---------- */
-const S = { user: null, profile: null, kits: [], games: [], gbusy: [], box: [], busy: [], mine: [], all: [], attempts: [], customers: [], events: [], errors: [], health: null, settings: { var_cost: 150, open_hour: 14, close_hour: 4, max_hours: 6 }, loaded: false };
+const S = { user: null, profile: null, kits: [], games: [], gbusy: [], box: [], busy: [], mine: [], all: [], attempts: [], customers: [], events: [], errors: [], health: null, wl: [], fb: [], settings: { var_cost: 175, open_hour: 14, close_hour: 4, max_hours: 6 }, loaded: false };
 const shown = () => S.kits.filter(k => k.active !== false);
 const isAdmin = () => !!S.profile?.is_admin;
 const kitName = id => S.kits.find(k => k.id === id)?.name || id;
@@ -196,6 +206,7 @@ async function loadAdmin() {
   if (!isAdmin()) return;
   let ping = null; const t0 = Date.now();
   [S.all, S.attempts, S.settings, S.customers, S.events, S.errors, ping] = await Promise.all([api.allBookings(), api.attempts(), api.settings(), api.customers(), api.events(), api.errors(), api.ping().catch(() => null)]).catch(e => { S.health = { ok: false, at: Date.now(), ms: null }; toast('Could not load the dashboard.'); report('Dashboard load failed: ' + (e?.message || e)); throw e; });
+  [S.wl, S.fb] = await Promise.all([api.waitlist(), api.feedback()]).catch(() => [[], []]);
   setRules(S.settings); renderRules(); S.health = { ok: ping !== null, at: Date.now(), ms: ping, load: Date.now() - t0 };
   $('#refreshed').textContent = 'Live: new orders appear here as they come in. Last updated ' + new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + '.';
 }
@@ -211,8 +222,8 @@ async function setUser(u) {
 }
 
 /* ---------- routing ---------- */
-const ADMIN_TABS = ['admin', 'orders', 'inventory', 'customers', 'monitor', 'logs', 'settings', 'tests'];
-const VIEWS = ['home', 'signin', 'book', 'my', ...ADMIN_TABS];
+const ADMIN_TABS = ['admin', 'orders', 'inventory', 'customers', 'wl', 'monitor', 'logs', 'settings', 'tests'];
+const VIEWS = ['home', 'signin', 'book', 'waitlist', 'feedback', 'my', ...ADMIN_TABS];
 function route() {
   let v = location.hash.slice(1); if (!VIEWS.includes(v)) v = 'home';
   let show = ADMIN_TABS.includes(v) ? 'admin' : v;
@@ -221,7 +232,7 @@ function route() {
     $('#deniedMsg').nextElementSibling.hidden = !!S.user; show = 'denied';
   }
   if (show === 'signin' && S.user && !recovering) { location.hash = '#book'; return; }
-  for (const x of ['home', 'signin', 'book', 'my', 'admin', 'denied']) $('#v-' + x).hidden = x !== show;
+  for (const x of ['home', 'signin', 'book', 'waitlist', 'feedback', 'my', 'admin', 'denied']) $('#v-' + x).hidden = x !== show;
   $$('#links a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + (ADMIN_TABS.includes(v) ? 'admin' : v)));
   $$('#atabs a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === '#' + v));
   for (const t of ADMIN_TABS) $('#a-' + t).hidden = t !== v;
@@ -229,7 +240,7 @@ function route() {
   render();
 }
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
-function render() { renderHome(); renderKitSelect(); renderBuilder(); renderLive(); renderBoard(); renderMine(); if (isAdmin()) { renderOverview(); renderOrders(); renderKits(); renderGames(); renderCustomers(); renderMonitor(); renderSettings(); renderLogs(); } }
+function render() { renderHome(); renderKitSelect(); renderBuilder(); renderLive(); renderBoard(); renderMine(); if (isAdmin()) { renderOverview(); renderOrders(); renderKits(); renderGames(); renderWaitlist(); renderCustomers(); renderMonitor(); renderSettings(); renderLogs(); } }
 function renderRules() {
   $('#hoursNote').textContent = `Kits run ${hourName(RULES.open)} to ${hourName((RULES.open + RULES.span) % 24)}.`;
   const fh = $('#fh'), v = +fh.value || 2; fh.innerHTML = Array.from({ length: RULES.max }, (_, i) => `<option${i + 1 === Math.min(v, RULES.max) ? ' selected' : ''}>${i + 1}</option>`).join('');
@@ -516,6 +527,49 @@ $('#gf').addEventListener('submit', async e => {
   await guard(api.saveGame(g), 'Could not save the game.'); toast(old ? 'Game saved.' : 'Game added to the shelf.'); resetGf(); await refreshAll();
 });
 
+/* ---------- waitlist and feedback ---------- */
+const radio = n => document.querySelector(`input[name="${n}"]:checked`)?.value || null;
+const ANS = { yes: 'Yes', maybe: 'Maybe', no: 'No', not_sure: 'Not sure', this_week: 'This week', this_month: 'This month', later: 'Later' };
+async function loadCount() { try { const n = await api.waitlistCount(); $('#wlcount').textContent = n ? `${n} group${n === 1 ? ' has' : 's have'} joined the waitlist.` : ''; } catch (e) { } }
+$('#wf').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#wMsg'); m.hidden = true;
+  const w = { name: $('#wName').value.trim(), phone: $('#wPhone').value.trim(), hostel: $('#wHostel').value.trim(), group_size: +$('#wSize').value || null, group_name: $('#wGroup').value.trim() || null, when_play: $('#wWhen').value || null, accept_750: radio('w750'), price_change: $('#wPrice').value.trim() || null, games: $('#wGames').value.trim() || null, interviewed_m2: radio('wM2'), email: S.user?.email || null };
+  const miss = !w.name ? 'your name' : !w.phone ? 'your WhatsApp number' : !w.hostel ? 'your hostel' : !w.accept_750 ? 'whether you would book at PKR 750' : '';
+  if (miss) { m.className = 'msg bad'; m.textContent = 'Please add ' + miss + '.'; m.hidden = false; return; }
+  if (w.group_size && (w.group_size < 1 || w.group_size > 50)) { m.className = 'msg bad'; m.textContent = 'Group size should be between 1 and 50.'; m.hidden = false; return; }
+  $('#wGo').disabled = true;
+  try { await api.joinWaitlist(w); $('#wf').reset(); m.className = 'msg'; m.textContent = "You're on the waitlist! We'll WhatsApp you when a slot opens. Want a kit sooner? You can book one now."; m.hidden = false; loadCount(); if (isAdmin()) refreshAll(); }
+  catch (x) { m.className = 'msg bad'; m.textContent = 'Could not save that. Check your connection and try again.'; m.hidden = false; report('Waitlist: ' + x.message); }
+  finally { $('#wGo').disabled = false; }
+});
+$('#ff').addEventListener('submit', async e => {
+  e.preventDefault(); const m = $('#fbMsg'); m.hidden = true;
+  const f = { booking_ref: $('#fbRef').value.trim().toUpperCase() || null, rating: +radio('fbRate') || null, accept_750: radio('fb750'), price_change: $('#fbPrice').value.trim() || null, went_well: $('#fbGood').value.trim() || null, improve: $('#fbBad').value.trim() || null, book_again: radio('fbAgain') };
+  if (!f.rating) { m.className = 'msg bad'; m.textContent = 'Please pick a rating from 1 to 5.'; m.hidden = false; return; }
+  $('#fbGo').disabled = true;
+  try { await api.sendFeedback(f); $('#ff').reset(); m.className = 'msg'; m.textContent = 'Thank you! Kitto read every word.'; m.hidden = false; if (isAdmin()) refreshAll(); }
+  catch (x) { m.className = 'msg bad'; m.textContent = 'Could not send that. Check your connection and try again.'; m.hidden = false; report('Feedback: ' + x.message); }
+  finally { $('#fbGo').disabled = false; }
+});
+function renderWaitlist() {
+  const W = S.wl, F = S.fb, groups = new Set(real().filter(b => b.status !== 'cancelled').map(b => gcode(b.user_id || b.group_name)));
+  const acc = W.filter(w => w.accept_750 === 'yes').length + F.filter(f => f.accept_750 === 'yes').length, resp = W.filter(w => w.accept_750).length + F.filter(f => f.accept_750).length;
+  const fresh = W.filter(w => w.interviewed_m2 === 'no').length, rated = F.filter(f => f.rating), avg = rated.length ? (rated.reduce((t, f) => t + f.rating, 0) / rated.length).toFixed(1) : '–';
+  $('#wltiles').innerHTML = [['k', W.length, 'Waitlist signups'], ['', new Set(W.map(w => (w.hostel || '').toUpperCase().replace(/\s/g, '')).filter(Boolean)).size, 'Hostels reached'], ['', W.reduce((t, w) => t + (+w.group_size || 0), 0), 'People in those groups'], ['', `${acc} of ${resp}`, 'Say yes to PKR 750 (waitlist and feedback)'], ['', fresh, 'Signups not interviewed in M2'], ['', F.length, 'Feedback responses'], ['', avg, 'Average rating (out of 5)'], ['', F.filter(f => f.book_again === 'yes').length, 'Would book again']]
+    .map(([c, v, l]) => `<div class="tile ${c}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  const booked = groups.size, d = booked >= 6 && acc >= 6 ? ['Persevere', 'var(--mint)', 'At least 6 groups booked and at least 6 accept PKR 750. Also check M4 and M5 are met.'] : booked < 3 ? ['Stop (so far)', 'var(--bad)', 'Fewer than 3 groups have booked.'] : ['Pivot (so far)', 'var(--coral)', '3 to 5 groups booked, or fewer than 6 accept PKR 750.'];
+  $('#decision').innerHTML = `<h3 style="margin:0 0 6px">Decision rule: <span style="color:${d[1]}">${d[0]}</span></h3><p class="note" style="margin:0;font-size:15px">${booked} of 12 groups booked · ${acc} of 12 accept PKR 750. ${esc(d[2])}</p>`;
+  $('#wllist').innerHTML = W.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Joined</th><th>Name</th><th>Contact</th><th>Hostel</th><th class="n">Size</th><th>When</th><th>PKR 750?</th><th>PKR 500 / 1,000</th><th>M2</th></tr></thead><tbody>${W.map(w => `<tr><td>${esc(fmtDT(w.created_at))}</td><td><b>${esc(w.name)}</b>${w.group_name ? `<br><span class="note">${esc(w.group_name)}</span>` : ''}${w.games ? `<br><span class="note">Wants: ${esc(w.games)}</span>` : ''}</td><td>${esc(w.phone || '–')}</td><td>${esc(w.hostel || '–')}</td><td class="n">${esc(w.group_size || '–')}</td><td>${esc(ANS[w.when_play] || '–')}</td><td>${esc(ANS[w.accept_750] || '–')}</td><td>${esc(w.price_change || '–')}</td><td>${esc(ANS[w.interviewed_m2] || '–')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${KITTO}No signups yet. Share ${esc(location.origin)}/#waitlist in hostel groups.</div>`;
+  $('#fblist').innerHTML = F.length ? `<div class="scroll"><table class="stack"><thead><tr><th>When</th><th>Booking</th><th class="n">Rating</th><th>PKR 750?</th><th>PKR 500 / 1,000</th><th>Went well</th><th>Improve</th><th>Again?</th></tr></thead><tbody>${F.map(f => `<tr><td>${esc(fmtDT(f.created_at))}</td><td>${esc(f.booking_ref || '–')}</td><td class="n">${esc(f.rating || '–')}</td><td>${esc(ANS[f.accept_750] || '–')}</td><td>${esc(f.price_change || '–')}</td><td>${esc(f.went_well || '–')}</td><td>${esc(f.improve || '–')}</td><td>${esc(ANS[f.book_again] || '–')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">No feedback yet. Share ${esc(location.origin)}/#feedback after each game night.</div>`;
+}
+$('#wldl').onclick = () => {
+  const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const rows = [['record', 'id', 'person_code', 'hostel', 'group_size', 'when', 'accept_750', 'price_500_1000', 'interviewed_m2', 'rating', 'went_well', 'improve', 'book_again', 'booking_code', 'created_at'],
+    ...S.wl.map(w => ['waitlist', w.id, gcode(w.phone || w.name), w.hostel, w.group_size, w.when_play, w.accept_750, w.price_change, w.interviewed_m2, '', '', '', '', '', w.created_at]),
+    ...S.fb.map(f => ['feedback', f.id, f.user_id ? gcode(f.user_id) : '', '', '', '', f.accept_750, f.price_change, '', f.rating, f.went_well, f.improve, f.book_again, f.booking_ref, f.created_at])];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'campuskit-waitlist-feedback-' + ymd(new Date()) + '.csv'; document.body.append(a); a.click(); a.remove();
+};
+
 /* ---------- admin: logs and metrics ---------- */
 function metrics() {
   const B = real(), A = realA(), live = B.filter(b => b.status !== 'cancelled'), ret = B.filter(b => b.status === 'returned'), coll = B.filter(b => b.status === 'out' || b.status === 'returned');
@@ -581,7 +635,7 @@ const hourOpts = sel => Array.from({ length: 24 }, (_, h) => `<option value="${h
 function renderSettings() {
   if (document.activeElement?.closest('#sf')) return;
   $('#sOpen').innerHTML = hourOpts(+S.settings.open_hour); $('#sClose').innerHTML = hourOpts(+S.settings.close_hour);
-  $('#sMax').value = S.settings.max_hours ?? 6; $('#sVc').value = S.settings.var_cost ?? 150;
+  $('#sMax').value = S.settings.max_hours ?? 6; $('#sVc').value = S.settings.var_cost ?? 175;
 }
 $('#sf').addEventListener('submit', async e => {
   e.preventDefault(); const v = { open_hour: +$('#sOpen').value, close_hour: +$('#sClose').value, max_hours: Math.min(12, Math.max(1, Math.round(+$('#sMax').value || 6))), var_cost: Math.max(0, Math.round(+$('#sVc').value || 0)) };
@@ -606,7 +660,7 @@ function runTests() {
   add('TC-06', 'Kit being checked', 'Kit 3, 10 Dec, 7 pm', 'Rejected, not bookable', () => { const [c] = book(R('K3', '19:00', 2)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, !c.ok && c.code === 'maintenance']; });
   add('TC-07', 'Start time in the past', 'Kit 2, 8 Dec, 7 pm', 'Rejected as past', () => { const [c] = book(R('K2', '19:00', 2, '2026-12-08')); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, !c.ok && c.code === 'past']; });
   add('TC-08', 'Outside opening hours', 'Kit 2, 3 am start, 2 hours (ends 5 am)', 'Rejected, kits back by 4 am', () => { const [c] = book(R('K2', '03:00', 2)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, !c.ok && c.code === 'hours']; });
-  add('TC-09', 'Return with a missing item', 'TC-01 kit back 5 min after end, 1 item missing', 'On time, PKR 200 kept, kit off the shelf', () => { const o = returnOutcome(first, { missing: ['Jenga set'], condition: 'good', at: ms(first.end_at) + 5 * 6e4 }); return [`${o.late ? 'Late' : 'On time'}, PKR ${o.deduction} kept, kit ${o.kitStatus}`, !o.late && o.deduction === 200 && o.kitStatus === 'maintenance']; });
+  add('TC-09', 'Return with a missing item (pilot: no deposit)', 'TC-01 kit back 5 min after end, 1 item missing, deposit PKR 0', 'On time, PKR 0 kept, kit off the shelf for checking', () => { const o = returnOutcome({ ...first, deposit: 0 }, { missing: ['Jenga set'], condition: 'good', at: ms(first.end_at) + 5 * 6e4 }); return [`${o.late ? 'Late' : 'On time'}, PKR ${o.deduction} kept, kit ${o.kitStatus}`, !o.late && o.deduction === 0 && o.kitStatus === 'maintenance']; });
   add('TC-10', 'Late but complete return', 'TC-01 kit back 40 min late, complete', 'Late, nothing kept, kit available', () => { const o = returnOutcome(first, { missing: [], condition: 'good', at: ms(first.end_at) + 40 * 6e4 }); return [`${o.late ? 'Late' : 'On time'}, PKR ${o.deduction} kept, kit ${o.kitStatus}`, o.late && o.deduction === 0 && o.kitStatus === 'available']; });
   add('TC-11', 'Cancelling frees the slot', 'Cancel TC-01, then book Kit 1 at 8 pm', 'Confirmed', () => { first.status = 'cancelled'; const [c] = book(R('K1', '20:00', 1)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, c.ok]; });
   add('TC-12', 'Hidden kit', 'A kit hidden from the menu, 10 Dec, 7 pm', 'Rejected, not on the menu', () => { kits.push({ id: 'K4', name: 'Hidden', price: 500, deposit: 0, status: 'available', active: false }); const [c] = book(R('K4', '19:00', 2)); return [c.ok ? 'Confirmed' : 'Rejected: ' + c.code, !c.ok && c.code === 'no_kit']; });
@@ -631,6 +685,7 @@ let liveT = null;
 function onLive(table, type, row) {
   if (table === 'status') { if (isAdmin()) renderMonitor(); return; }
   if (table === 'events') { if (isAdmin() && row) { S.events.unshift(row); renderMonitor(); } return; }
+  if (table === 'waitlist' || table === 'feedback') { if (isAdmin()) { if (type === 'INSERT' && table === 'waitlist' && row?.name) toast(`New waitlist signup: ${row.name}${row.hostel ? ', ' + row.hostel : ''}`); loadAdmin().then(renderWaitlist).catch(() => { }); } loadCount(); return; }
   if (table === 'games') { loadKits().then(render).catch(() => { }); return; }
   if (table === 'bookings' && type === 'INSERT' && isAdmin() && row?.ref) toast(`New order ${row.ref}: ${row.group_name || 'a group'}, ${fmtD(row.night)}`);
   clearTimeout(liveT); liveT = setTimeout(() => { if (!$('#rp').innerHTML && !document.activeElement?.closest('#kf')) refreshAll(); else loadBusy().then(renderBoard).catch(() => { }); }, 400);
@@ -643,7 +698,7 @@ renderRules();
 route();
 (async () => {
   await loadSettings().catch(() => { }); $('#fd').value = nightOf(Date.now());
-  await Promise.all([loadKits(), loadBusy()]).catch(() => { }); S.loaded = true;
+  await Promise.all([loadKits(), loadBusy()]).catch(() => { }); S.loaded = true; loadCount();
   api.onAuth(u => { if ((u?.id || null) !== (S.user?.id || null)) setUser(u); });
   api.subscribe(onLive);
   await setUser(await api.session());

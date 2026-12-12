@@ -75,7 +75,7 @@ create table if not exists public.attempts (
 
 create table if not exists public.settings (
   id int primary key default 1 check (id = 1),
-  var_cost int not null default 150
+  var_cost int not null default 175
 );
 insert into public.settings (id) values (1) on conflict do nothing;
 
@@ -391,3 +391,62 @@ insert into public.games (id, name, price, stock, sort) values
  ('uno','UNO',100,2,1), ('monopoly','Monopoly',250,1,2), ('monopoly-deal','Monopoly Deal',100,1,3), ('ludo','Ludo',100,2,4), ('jenga','Jenga',200,1,5),
  ('scrabble','Scrabble',200,1,6), ('chess','Chess',100,2,7), ('cards','Playing cards',50,3,8), ('taboo','Taboo',150,1,9), ('pictionary','Pictionary',150,1,10)
 on conflict (id) do nothing;
+
+-- Waitlist and feedback (M4/M5 evidence). Anyone can sign up without an account; only admins can read.
+create table if not exists public.waitlist (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  user_id uuid default auth.uid(),
+  name text not null check (length(name) between 1 and 100),
+  phone text check (length(phone) <= 30),
+  email text check (length(email) <= 120),
+  hostel text check (length(hostel) <= 40),
+  group_name text check (length(group_name) <= 80),
+  group_size int check (group_size between 1 and 50),
+  when_play text check (when_play in ('this_week','this_month','later')),
+  accept_750 text check (accept_750 in ('yes','maybe','no')),
+  price_change text check (length(price_change) <= 500),
+  interviewed_m2 text check (interviewed_m2 in ('yes','no','not_sure')),
+  games text check (length(games) <= 300)
+);
+create table if not exists public.feedback (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  user_id uuid default auth.uid(),
+  booking_ref text check (length(booking_ref) <= 12),
+  rating int check (rating between 1 and 5),
+  accept_750 text check (accept_750 in ('yes','maybe','no')),
+  price_change text check (length(price_change) <= 500),
+  went_well text check (length(went_well) <= 800),
+  improve text check (length(improve) <= 800),
+  book_again text check (book_again in ('yes','maybe','no'))
+);
+alter table public.waitlist enable row level security;
+alter table public.feedback enable row level security;
+grant insert on public.waitlist, public.feedback to anon, authenticated;
+grant select, delete on public.waitlist, public.feedback to authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+drop policy if exists "waitlist anyone joins" on public.waitlist;
+create policy "waitlist anyone joins" on public.waitlist for insert to anon, authenticated with check (user_id is null or user_id = auth.uid());
+drop policy if exists "waitlist admin" on public.waitlist;
+create policy "waitlist admin" on public.waitlist for select using (public.is_admin());
+drop policy if exists "waitlist admin delete" on public.waitlist;
+create policy "waitlist admin delete" on public.waitlist for delete using (public.is_admin());
+drop policy if exists "feedback anyone" on public.feedback;
+create policy "feedback anyone" on public.feedback for insert to anon, authenticated with check (user_id is null or user_id = auth.uid());
+drop policy if exists "feedback admin" on public.feedback;
+create policy "feedback admin" on public.feedback for select using (public.is_admin());
+drop policy if exists "feedback admin delete" on public.feedback;
+create policy "feedback admin delete" on public.feedback for delete using (public.is_admin());
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.waitlist; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.feedback; exception when duplicate_object then null; end;
+  end if;
+end $$;
+-- Pilot cost model (M3): PKR 175 variable cost per rental, no deposit
+alter table public.settings alter column var_cost set default 175;
+update public.settings set var_cost = 175 where id = 1 and var_cost = 150;
+-- Public count for the home page (a number only)
+create or replace function public.waitlist_count() returns int language sql stable security definer set search_path = public as $$ select count(*)::int from public.waitlist $$;
+grant execute on function public.waitlist_count() to anon, authenticated;

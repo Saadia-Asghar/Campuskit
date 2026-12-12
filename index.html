@@ -123,6 +123,8 @@ form.stack-f{display:grid;gap:14px}
 .seg button[aria-pressed=true]{background:var(--lime);color:var(--bg)}
 .msg{border-radius:14px;padding:12px 14px;background:var(--panel2);font-weight:500}
 .msg.bad{background:var(--badbg);color:var(--bad)}
+fieldset.choice{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px 10px}fieldset.choice legend{font-size:14px;font-weight:600;margin-bottom:6px;padding:0;width:100%}
+fieldset.choice label{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:99px;padding:6px 14px;min-height:42px;margin:0;font-weight:500;cursor:pointer;background:var(--panel)}fieldset.choice label:has(input:checked){border-color:var(--lime);background:var(--panel2)}fieldset.choice input{accent-color:var(--lime);width:18px;height:18px;min-height:0}
 .linkbtn{background:none;border:0;color:var(--lime);font-weight:600;cursor:pointer;padding:6px 0;min-height:36px}
 .feed{display:grid;gap:8px}.ev{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
 .ev i{width:10px;height:10px;border-radius:50%;margin-top:7px;background:var(--mute)}.ev.created i{background:var(--lime)}.ev.picked_up i{background:var(--coral)}.ev.returned i{background:var(--mint)}.ev.cancelled i{background:var(--bad)}
@@ -193,7 +195,7 @@ pre,.scroll{overflow-x:auto}
 <div class="top"><div class="wrap">
   <a class="brand" href="#home" aria-label="CampusKit home"><svg viewBox="0 0 120 120"><use href="#mark"/></svg><span class="wm">campus<b>kit</b></span></a>
   <nav class="links" id="links">
-    <a href="#home">Kits</a><a href="#book">Book</a><a href="#my" data-auth>My bookings</a><a href="#admin" data-admin>Admin</a>
+    <a href="#home">Kits</a><a href="#book">Book</a><a href="#waitlist">Waitlist</a><a href="#feedback">Feedback</a><a href="#my" data-auth>My bookings</a><a href="#admin" data-admin>Admin</a>
   </nav>
   <div class="who"><span id="whoami"></span><a class="btn sm" href="#signin" id="signinBtn">Sign in</a><button class="btn alt sm" id="signout" hidden>Sign out</button></div>
 </div></div>
@@ -206,7 +208,8 @@ pre,.scroll{overflow-x:auto}
       <div class="chips" style="margin:0 0 18px"><span class="chip">GIKI · Hostel pilot</span><span class="chip c">Advance requests</span></div>
       <h1>Game night, <b>sorted.</b></h1>
       <p class="lead">One kit for your group's next hostel game night. Pick an evening, tell us what you want to play, and collect it on campus.</p>
-      <div class="row" style="margin-top:24px"><a class="btn" href="#book">Book a kit</a><a class="btn alt" href="#kitlist">See the kits</a></div>
+      <div class="row" style="margin-top:24px"><a class="btn" href="#book">Book a kit</a><a class="btn coral" href="#waitlist">Join the waitlist</a><a class="btn alt" href="#kitlist">See the kits</a></div>
+      <p class="note" id="wlcount" style="margin-top:12px"></p>
       <div class="chips"><span class="chip">@campuskit.giki</span><span class="chip">Made at GIKI, Topi</span></div>
     </div>
     <div class="mark"><svg viewBox="0 0 120 120" role="img" aria-label="CampusKit logo: a game box with its lid popping open"><use href="#mark"/></svg></div>
@@ -274,6 +277,41 @@ pre,.scroll{overflow-x:auto}
   </div>
 </div></section>
 
+
+<!-- WAITLIST -->
+<section id="v-waitlist" class="band" hidden><div class="wrap auth" style="max-width:640px">
+  <h2>Join the waitlist</h2><p class="sub">Tell us about your group and we'll WhatsApp you when a game night slot opens. No account needed, and it takes a minute.</p>
+  <form class="stack-f" id="wf" novalidate>
+    <div class="grid2"><div><label for="wName">Your name</label><input id="wName" autocomplete="name" maxlength="100"></div><div><label for="wPhone">WhatsApp number</label><input id="wPhone" type="tel" placeholder="03xx xxxxxxx" maxlength="30"></div></div>
+    <div class="grid2"><div><label for="wHostel">Hostel</label><input id="wHostel" placeholder="e.g. H-7" maxlength="40"></div><div><label for="wSize">People in your group</label><input id="wSize" type="number" min="1" max="50" placeholder="e.g. 6"></div></div>
+    <div><label for="wGroup">Group name (optional)</label><input id="wGroup" placeholder="e.g. Wing B game night" maxlength="80"></div>
+    <div><label for="wWhen">When does your group want a game night?</label><select id="wWhen"><option value="">Choose one</option><option value="this_week">This week</option><option value="this_month">This month</option><option value="later">Later this semester</option></select></div>
+    <fieldset class="choice"><legend>Would your group book a game night kit at PKR 750 per night?</legend><label><input type="radio" name="w750" value="yes"> Yes</label><label><input type="radio" name="w750" value="maybe"> Maybe</label><label><input type="radio" name="w750" value="no"> No</label></fieldset>
+    <div><label for="wPrice">How would PKR 500 or PKR 1,000 change your choice?</label><textarea id="wPrice" rows="2" maxlength="500" placeholder="e.g. At 500 we'd book every week. At 1,000 we'd split it but book less."></textarea></div>
+    <div><label for="wGames">Which games do you want? (optional)</label><input id="wGames" maxlength="300" placeholder="e.g. UNO, Monopoly Deal, Jenga"></div>
+    <fieldset class="choice"><legend>Has CampusKit interviewed you before?</legend><label><input type="radio" name="wM2" value="yes"> Yes</label><label><input type="radio" name="wM2" value="no"> No</label><label><input type="radio" name="wM2" value="not_sure"> Not sure</label></fieldset>
+    <div class="msg" id="wMsg" hidden></div>
+    <button class="btn" type="submit" id="wGo">Join the waitlist</button>
+    <p class="note" style="margin:0">We only use your number to tell you about CampusKit bookings. Your answers are reported anonymously.</p>
+  </form>
+</div></section>
+
+<!-- FEEDBACK -->
+<section id="v-feedback" class="band" hidden><div class="wrap auth" style="max-width:640px">
+  <h2>How was game night?</h2><p class="sub">Two minutes of feedback helps us get the kits right. No account needed.</p>
+  <form class="stack-f" id="ff" novalidate>
+    <div><label for="fbRef">Booking code (optional)</label><input id="fbRef" placeholder="CK-XXXX" maxlength="12" style="text-transform:uppercase"></div>
+    <fieldset class="choice stars"><legend>Overall, how was it?</legend><label><input type="radio" name="fbRate" value="1"> 1 (poor)</label><label><input type="radio" name="fbRate" value="2"> 2</label><label><input type="radio" name="fbRate" value="3"> 3</label><label><input type="radio" name="fbRate" value="4"> 4</label><label><input type="radio" name="fbRate" value="5"> 5 (great)</label></fieldset>
+    <fieldset class="choice"><legend>Is PKR 750 per night a fair price for your group?</legend><label><input type="radio" name="fb750" value="yes"> Yes</label><label><input type="radio" name="fb750" value="maybe"> Maybe</label><label><input type="radio" name="fb750" value="no"> No</label></fieldset>
+    <div><label for="fbPrice">How would PKR 500 or PKR 1,000 change your choice?</label><textarea id="fbPrice" rows="2" maxlength="500"></textarea></div>
+    <div><label for="fbGood">What went well?</label><textarea id="fbGood" rows="2" maxlength="800"></textarea></div>
+    <div><label for="fbBad">What should we improve?</label><textarea id="fbBad" rows="2" maxlength="800"></textarea></div>
+    <fieldset class="choice"><legend>Would your group book again?</legend><label><input type="radio" name="fbAgain" value="yes"> Yes</label><label><input type="radio" name="fbAgain" value="maybe"> Maybe</label><label><input type="radio" name="fbAgain" value="no"> No</label></fieldset>
+    <div class="msg" id="fbMsg" hidden></div>
+    <button class="btn" type="submit" id="fbGo">Send feedback</button>
+  </form>
+</div></section>
+
 <!-- MY BOOKINGS -->
 <section id="v-my" class="band" hidden><div class="wrap">
   <h2>My bookings</h2><p class="sub">Show the CK code when you pick up your kit.</p>
@@ -290,7 +328,7 @@ pre,.scroll{overflow-x:auto}
 <!-- ADMIN -->
 <section id="v-admin" class="band" hidden><div class="wrap">
   <div class="boardhead"><div><h2>Admin dashboard</h2><p class="sub" style="margin:0" id="refreshed"></p></div><button class="btn alt sm" id="refresh">Refresh</button></div>
-  <nav class="atabs" id="atabs"><a href="#admin">Overview</a><a href="#orders">Orders</a><a href="#inventory">Kits and games</a><a href="#customers">Customers</a><a href="#monitor">Monitoring</a><a href="#logs">Logs and metrics</a><a href="#settings">Settings</a><a href="#tests">Test cases</a></nav>
+  <nav class="atabs" id="atabs"><a href="#admin">Overview</a><a href="#orders">Orders</a><a href="#inventory">Kits and games</a><a href="#customers">Customers</a><a href="#wl">Waitlist and feedback</a><a href="#monitor">Monitoring</a><a href="#logs">Logs and metrics</a><a href="#settings">Settings</a><a href="#tests">Test cases</a></nav>
   <div id="a-admin">
     <div class="tiles" id="otiles"></div>
     <h3>Today's handovers</h3><div id="today-list"></div>
@@ -324,6 +362,13 @@ pre,.scroll{overflow-x:auto}
   <div id="a-customers" hidden>
     <div class="row" style="margin-bottom:16px;align-items:flex-end"><div style="flex:1;min-width:200px"><label for="cq">Search customers</label><input id="cq" placeholder="Name, email, group, hostel or phone"></div></div>
     <div id="clist"></div>
+  </div>
+  <div id="a-wl" hidden>
+    <div class="boardhead"><p class="sub" style="margin:0;max-width:62ch">Everyone who joined the waitlist or left feedback. The decision card uses your M3 rule: Persevere needs at least 6 of 12 groups booking and at least 6 of 12 accepting PKR 750.</p><div class="row"><button class="btn" id="wldl">Download CSV (anonymised)</button></div></div>
+    <div class="tiles" id="wltiles"></div>
+    <div class="card" id="decision" style="margin-bottom:26px"></div>
+    <h3>Waitlist</h3><div id="wllist"></div>
+    <h3 style="margin-top:28px">Feedback</h3><div id="fblist"></div>
   </div>
   <div id="a-monitor" hidden>
     <div class="tiles" id="mtiles"></div>

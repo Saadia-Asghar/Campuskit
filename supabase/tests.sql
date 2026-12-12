@@ -1,6 +1,6 @@
 -- Database verification tests. Run in the Supabase SQL Editor AFTER schema.sql.
 -- Everything happens inside a transaction that is rolled back, so no data is left behind.
--- Each of the 24 tests prints PASS or FAIL.
+-- Each of the 27 tests prints PASS or FAIL.
 begin;
 create temp table results (id text, scenario text, result text, detail text);
 grant all on results to authenticated;
@@ -125,6 +125,26 @@ begin
   perform pg_temp.t('DB-23','An empty box is rejected', r->>'code' = 'no_items', r::text);
   r := public.book_kit('test-byo', n, s + interval '6 hours', 1, 'Test group A', p_items => array['tg-x']);
   perform pg_temp.t('DB-24','Hidden games cannot be picked', r->>'code' = 'no_game', r::text);
+end $$;
+reset role;
+-- waitlist and feedback: anyone can add, only admins can read
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true), set_config('request.jwt.claim.sub', '', true);
+insert into public.waitlist (user_id, name, hostel, group_size, accept_750) values (null, 'Test signup', 'H-1', 6, 'yes');
+insert into public.feedback (user_id, rating, accept_750) values (null, 5, 'yes');
+reset role;
+set local role authenticated;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
+do $$ declare c int; begin
+  select count(*) into c from public.waitlist;
+  perform pg_temp.t('DB-25','Customers cannot read the waitlist', c = 0, c || ' visible');
+end $$;
+select pg_temp.as_user('00000000-0000-0000-0000-0000000000ad');
+do $$ declare c int; d int; begin
+  select count(*) into c from public.waitlist where name = 'Test signup';
+  perform pg_temp.t('DB-26','Signing up for the waitlist works without an account, and admins see it', c = 1, c || ' found');
+  select count(*) into d from public.feedback where rating = 5;
+  perform pg_temp.t('DB-27','Feedback works without an account, and admins see it', d >= 1, d || ' found');
 end $$;
 reset role;
 select * from results order by id;
