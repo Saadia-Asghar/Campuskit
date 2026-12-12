@@ -450,3 +450,16 @@ update public.settings set var_cost = 175 where id = 1 and var_cost = 150;
 -- Public count for the home page (a number only)
 create or replace function public.waitlist_count() returns int language sql stable security definer set search_path = public as $$ select count(*)::int from public.waitlist $$;
 grant execute on function public.waitlist_count() to anon, authenticated;
+-- Comments on the waitlist and a features question on feedback (Shajia and Saadia's plan)
+alter table public.waitlist add column if not exists comments text check (length(comments) <= 800);
+alter table public.feedback add column if not exists features text check (length(features) <= 800);
+-- Report fields (Section 7): reservation night and kit, price acceptance scale, source, consent
+alter table public.waitlist add column if not exists night date;
+alter table public.waitlist add column if not exists kit_id text;
+alter table public.waitlist add column if not exists heard text check (heard in ('instagram','whatsapp','friend','other'));
+alter table public.waitlist add column if not exists consent boolean not null default false;
+alter table public.feedback add column if not exists consent boolean not null default false;
+alter table public.waitlist drop constraint if exists waitlist_accept_750_check;
+alter table public.waitlist add constraint waitlist_accept_750_check check (accept_750 in ('acceptable','too_high','too_low','yes','maybe','no'));
+alter table public.feedback drop constraint if exists feedback_accept_750_check;
+alter table public.feedback add constraint feedback_accept_750_check check (accept_750 in ('acceptable','too_high','too_low','yes','maybe','no'));

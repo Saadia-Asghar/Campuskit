@@ -130,8 +130,8 @@ reset role;
 -- waitlist and feedback: anyone can add, only admins can read
 set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true), set_config('request.jwt.claim.sub', '', true);
-insert into public.waitlist (user_id, name, hostel, group_size, accept_750) values (null, 'Test signup', 'H-1', 6, 'yes');
-insert into public.feedback (user_id, rating, accept_750) values (null, 5, 'yes');
+insert into public.waitlist (user_id, name, hostel, group_size, accept_750, heard, consent) values (null, 'Test signup', 'H-1', 6, 'acceptable', 'instagram', true);
+insert into public.feedback (user_id, rating, accept_750, consent) values (null, 5, 'acceptable', true);
 reset role;
 set local role authenticated;
 select pg_temp.as_user('00000000-0000-0000-0000-0000000000a1');
