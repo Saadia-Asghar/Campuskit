@@ -468,3 +468,8 @@ alter table public.waitlist add column if not exists notified_at timestamptz;
 grant update (notified_at) on public.waitlist to authenticated;
 drop policy if exists "waitlist admin update" on public.waitlist;
 create policy "waitlist admin update" on public.waitlist for update using (public.is_admin()) with check (public.is_admin());
+-- One key per form submission, so a retry after a dropped connection never saves the same answer twice
+alter table public.waitlist add column if not exists client_key text;
+alter table public.feedback add column if not exists client_key text;
+create unique index if not exists waitlist_client_key on public.waitlist (client_key);
+create unique index if not exists feedback_client_key on public.feedback (client_key);

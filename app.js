@@ -67,7 +67,12 @@ const CFG = window.CAMPUSKIT_CONFIG || {};
 const LIVE = !!(CFG.supabaseUrl && CFG.supabaseAnonKey && window.supabase);
 let api;
 if (LIVE) {
-  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey);
+  // Weak campus Wi-Fi and phones waking from sleep drop requests. Reads, and form answers that carry
+  // their own client_key, are retried a few times before the page gives up.
+  const safeRetry = (url, init) => { const m = (init?.method || 'GET').toUpperCase(); return m === 'GET' || m === 'HEAD' || /\/rest\/v1\/(waitlist|feedback|app_errors)(\?|$)/.test(String(url)) || /\/rest\/v1\/rpc\/(kit_busy|game_busy|ping|waitlist_count)/.test(String(url)); };
+  const retryFetch = async (url, init) => { for (let i = 0; ; i++) { try { return await fetch(url, init); } catch (e) { if (i >= 3 || !safeRetry(url, init)) throw e; await new Promise(r => setTimeout(r, [700, 1500, 3000][i])); } } };
+  const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { global: { fetch: retryFetch } });
+  const dupOk = r => (r.error && r.error.code === '23505') ? { data: null, error: null } : r;
   const ok = ({ data, error }) => { if (error) throw error; return data; };
   api = {
     live: true,
@@ -89,8 +94,8 @@ if (LIVE) {
     async profile(id) { return ok(await sb.from('profiles').select('*').eq('id', id).maybeSingle()); },
     async saveProfile(id, p) { ok(await sb.from('profiles').update(p).eq('id', id)); },
     async kits() { return ok(await sb.from('kits').select('*').order('sort').order('name')); },
-    async joinWaitlist(w) { const { data } = await sb.auth.getSession(); ok(await sb.from('waitlist').insert({ ...w, user_id: data.session?.user.id || null })); },
-    async sendFeedback(f) { const { data } = await sb.auth.getSession(); ok(await sb.from('feedback').insert({ ...f, user_id: data.session?.user.id || null })); },
+    async joinWaitlist(w) { const { data } = await sb.auth.getSession(); ok(dupOk(await sb.from('waitlist').insert({ ...w, user_id: data.session?.user.id || null }))); },
+    async sendFeedback(f) { const { data } = await sb.auth.getSession(); ok(dupOk(await sb.from('feedback').insert({ ...f, user_id: data.session?.user.id || null }))); },
     async waitlist() { return ok(await sb.from('waitlist').select('*').order('created_at', { ascending: false }).limit(2000)); },
     async feedback() { return ok(await sb.from('feedback').select('*').order('created_at', { ascending: false }).limit(2000)); },
     async waitlistCount() { return ok(await sb.rpc('waitlist_count')); },
@@ -195,10 +200,16 @@ const gameName = id => S.games.find(g => g.id === id)?.name || id;
 const itemsText = b => (b.items || []).map(gameName).join(', ');
 const isCustom = id => !!S.kits.find(k => k.id === id)?.custom;
 const shelf = () => S.games.filter(g => g.active !== false);
-function report(m) { try { api.logError(m, location.hash || '#home').catch(() => { }); } catch (e) { } }
-async function guard(p, msg) { try { return await p; } catch (e) { console.error(e); toast(msg || e.message || 'Something went wrong.'); report((msg ? msg + ' ' : '') + (e?.message || e)); throw e; } }
+// A dropped connection is not a bug in the site: say so gently, retry when the connection is back, and keep it out of the error log.
+const isNet = e => /failed to fetch|load failed|networkerror|network request failed|fetch failed/i.test(String(e?.message || e));
+let netToastAt = 0;
+function netDown() { if (!document.hidden && Date.now() - netToastAt > 15000) { netToastAt = Date.now(); toast('Connection dropped. Retrying when you are back online.'); } }
+function report(m) { if (isNet(m)) return; try { api.logError(m, location.hash || '#home').catch(() => { }); } catch (e) { } }
+async function guard(p, msg) { try { return await p; } catch (e) { console.error(e); if (isNet(e)) { netDown(); throw e; } toast(msg || e.message || 'Something went wrong.'); report((msg ? msg + ' ' : '') + (e?.message || e)); throw e; } }
 addEventListener('error', e => report('Script error: ' + e.message));
 addEventListener('unhandledrejection', e => report('Unhandled: ' + (e.reason?.message || e.reason)));
+addEventListener('online', () => setTimeout(() => refreshAll(), 500));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.loaded) setTimeout(() => refreshAll(), 800); });
 
 async function loadKits() { [S.kits, S.games] = await guard(Promise.all([api.kits(), api.games()]), 'Could not load the kits.'); S.box = S.box.filter(id => shelf().some(g => g.id === id)); }
 async function loadSettings() { S.settings = await api.settings(); setRules(S.settings); renderRules(); }
@@ -207,7 +218,7 @@ async function loadMine() { S.mine = S.user ? await guard(api.myBookings(S.user.
 async function loadAdmin() {
   if (!isAdmin()) return;
   let ping = null; const t0 = Date.now();
-  [S.all, S.attempts, S.settings, S.customers, S.events, S.errors, ping] = await Promise.all([api.allBookings(), api.attempts(), api.settings(), api.customers(), api.events(), api.errors(), api.ping().catch(() => null)]).catch(e => { S.health = { ok: false, at: Date.now(), ms: null }; toast('Could not load the dashboard.'); report('Dashboard load failed: ' + (e?.message || e)); throw e; });
+  [S.all, S.attempts, S.settings, S.customers, S.events, S.errors, ping] = await Promise.all([api.allBookings(), api.attempts(), api.settings(), api.customers(), api.events(), api.errors(), api.ping().catch(() => null)]).catch(e => { S.health = { ok: false, at: Date.now(), ms: null }; if (isNet(e)) netDown(); else { toast('Could not load the dashboard.'); report('Dashboard load failed: ' + (e?.message || e)); } throw e; });
   [S.wl, S.fb] = await Promise.all([api.waitlist(), api.feedback()]).catch(() => [[], []]);
   setRules(S.settings); renderRules(); S.health = { ok: ping !== null, at: Date.now(), ms: ping, load: Date.now() - t0 };
   $('#refreshed').textContent = 'Live: new orders appear here as they come in. Last updated ' + new Date().toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + '.';
@@ -534,25 +545,28 @@ $('#gf').addEventListener('submit', async e => {
 const radio = n => document.querySelector(`input[name="${n}"]:checked`)?.value || null;
 const ANS = { acceptable: 'Acceptable', too_high: 'Too high', too_low: 'Too low', instagram: 'Instagram', whatsapp: 'Hostel WhatsApp', friend: 'Friend or classmate', other: 'Other', yes: 'Yes', maybe: 'Maybe', no: 'No', not_sure: 'Not sure', this_week: 'This week', this_month: 'This month', later: 'Later' };
 async function loadCount() { try { const n = await api.waitlistCount(); $('#wlcount').textContent = n ? `${n} group${n === 1 ? ' has' : 's have'} joined the waitlist.` : ''; } catch (e) { } }
+let wKey = null, fKey = null;
 $('#wf').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#wMsg'); m.hidden = true;
   const w = { name: $('#wName').value.trim(), phone: $('#wPhone').value.trim(), hostel: $('#wHostel').value.trim(), group_size: +$('#wSize').value || null, group_name: $('#wGroup').value.trim() || null, when_play: $('#wWhen').value || null, accept_750: radio('w750'), price_change: $('#wPrice').value.trim() || null, games: $('#wGames').value.trim() || null, interviewed_m2: radio('wM2'), comments: $('#wComments').value.trim() || null, night: $('#wNight').value || null, kit_id: $('#wKit').value || null, heard: radio('wHeard'), consent: $('#wConsent').checked, email: S.user?.email || null };
   const miss = !w.name ? 'your name' : !w.phone ? 'your WhatsApp number' : !w.hostel ? 'your hostel' : !w.accept_750 ? 'whether PKR 750 is acceptable' : !w.consent ? 'your consent tick' : '';
   if (miss) { m.className = 'msg bad'; m.textContent = 'Please add ' + miss + '.'; m.hidden = false; return; }
   if (w.group_size && (w.group_size < 1 || w.group_size > 50)) { m.className = 'msg bad'; m.textContent = 'Group size should be between 1 and 50.'; m.hidden = false; return; }
-  $('#wGo').disabled = true;
-  try { await api.joinWaitlist(w); $('#wf').reset(); m.className = 'msg'; m.textContent = "You're on the waitlist! We'll WhatsApp you when a slot opens. Want a kit sooner? You can book one now."; m.hidden = false; loadCount(); if (isAdmin()) refreshAll(); }
-  catch (x) { m.className = 'msg bad'; m.textContent = 'Could not save that. Check your connection and try again.'; m.hidden = false; report('Waitlist: ' + x.message); }
-  finally { $('#wGo').disabled = false; }
+  wKey ||= crypto.randomUUID?.() || uid() + uid(); w.client_key = wKey;
+  $('#wGo').disabled = true; $('#wGo').textContent = 'Saving…';
+  try { await api.joinWaitlist(w); wKey = null; $('#wf').reset(); m.className = 'msg'; m.textContent = "You're on the waitlist! We'll WhatsApp you when a slot opens. Want a kit sooner? You can book one now."; m.hidden = false; loadCount(); if (isAdmin()) refreshAll(); }
+  catch (x) { m.className = 'msg bad'; m.textContent = isNet(x) ? 'Your connection dropped before we got it. Your answers are still here: tap Join the waitlist again.' : 'Could not save that: ' + x.message; m.hidden = false; report('Waitlist: ' + x.message); }
+  finally { $('#wGo').disabled = false; $('#wGo').textContent = 'Join the waitlist'; }
 });
 $('#ff').addEventListener('submit', async e => {
   e.preventDefault(); const m = $('#fbMsg'); m.hidden = true;
   const f = { booking_ref: $('#fbRef').value.trim().toUpperCase() || null, rating: +radio('fbRate') || null, accept_750: radio('fb750'), price_change: $('#fbPrice').value.trim() || null, went_well: $('#fbGood').value.trim() || null, improve: $('#fbBad').value.trim() || null, features: $('#fbFeat').value.trim() || null, consent: $('#fbConsent').checked, book_again: radio('fbAgain') };
   if (!f.rating || !f.consent) { m.className = 'msg bad'; m.textContent = !f.rating ? 'Please pick a rating from 1 to 5.' : 'Please tick the consent box.'; m.hidden = false; return; }
-  $('#fbGo').disabled = true;
-  try { await api.sendFeedback(f); $('#ff').reset(); m.className = 'msg'; m.textContent = 'Thank you! Kitto read every word.'; m.hidden = false; if (isAdmin()) refreshAll(); }
-  catch (x) { m.className = 'msg bad'; m.textContent = 'Could not send that. Check your connection and try again.'; m.hidden = false; report('Feedback: ' + x.message); }
-  finally { $('#fbGo').disabled = false; }
+  fKey ||= crypto.randomUUID?.() || uid() + uid(); f.client_key = fKey;
+  $('#fbGo').disabled = true; $('#fbGo').textContent = 'Sending…';
+  try { await api.sendFeedback(f); fKey = null; $('#ff').reset(); m.className = 'msg'; m.textContent = 'Thank you! Kitto read every word.'; m.hidden = false; if (isAdmin()) refreshAll(); }
+  catch (x) { m.className = 'msg bad'; m.textContent = isNet(x) ? 'Your connection dropped before we got it. Your answers are still here: tap Send feedback again.' : 'Could not send that: ' + x.message; m.hidden = false; report('Feedback: ' + x.message); }
+  finally { $('#fbGo').disabled = false; $('#fbGo').textContent = 'Send feedback'; }
 });
 function renderWaitlist() {
   const W = S.wl, F = S.fb, groups = new Set(real().filter(b => b.status !== 'cancelled').map(b => gcode(b.user_id || b.group_name)));
