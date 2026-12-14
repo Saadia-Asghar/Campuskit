@@ -36,6 +36,9 @@ It is a plain HTML/JavaScript site (no build step) with a [Supabase](https://sup
 - Kits run 2 pm to 4 am, for 1 to 6 hours. No bookings in the past or on kits being repaired.
 - Customers can only see their own bookings. They can't make themselves admins or write orders directly.
 
+## Weak connections
+Reads and waitlist or feedback submissions retry automatically if the connection drops. Each form submission carries a one-time key, so a retry never saves the same answer twice, and the visitor's answers stay on screen if it still fails. Dropped connections are not written to the admin error log.
+
 ## Go live (about 15 minutes)
 
 ### 1. Create the database
